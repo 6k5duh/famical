@@ -289,7 +289,14 @@ namespace Famical.Windows
             var item = source == null ? new NativeEvent { day = Almanac.Stamp(date), end_day = Almanac.Stamp(date), category = "work", visibility = "private", owner = user.id, author = user.name }
                 : Almanac.Json.Deserialize<NativeEvent>(Almanac.Json.Serialize(source));
             var form = Form();
-            form.Children.Add(new TextBlock { Text = date.ToString("yyyy년 M월 d일") });
+            form.Children.Add(new TextBlock
+            {
+                Text = date.ToString("yyyy년 M월 d일"),
+                FontSize = 16.0 * 96 / 72, // WPF uses device-independent pixels; display at 16pt.
+                FontWeight = FontWeights.SemiBold,
+                Foreground = !Almanac.Weekday(date) || almanac.Holiday(date) != ""
+                    ? Brush("#ff737b") : Brushes.White
+            });
             var titleBox = Field(form, "일정 (새 일정은 한 줄에 하나씩)", item.title, source == null);
             if (source == null)
                 titleBox.Loaded += (_, __) => titleBox.Focus();
