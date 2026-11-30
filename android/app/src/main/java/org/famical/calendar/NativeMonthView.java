@@ -215,7 +215,7 @@ final class NativeMonthView extends View {
           col * width + dp(5),
           dp(15),
           11,
-          col == 6 ? 0xff0000ff : col == 0 ? 0xffa6485b : 0xff285449,
+          col == 6 ? 0xff245ea8 : col == 0 ? 0xffa6485b : 0xff285449,
           width - dp(5));
     for (int i = 0; i < count; i++) {
       LocalDate day = first.plusDays(i);
@@ -228,7 +228,7 @@ final class NativeMonthView extends View {
               WidgetSummary.shift(
                   day, user.optString("shift_team", "A"), user.optInt("shift_on", 1) != 0);
       if (shift.contains(" ")) shift = shift.substring(shift.indexOf(' ') + 1);
-      boolean red = !NativeCalendar.weekday(day) || !holiday.isEmpty();
+      boolean red = day.getDayOfWeek() == java.time.DayOfWeek.SUNDAY || !holiday.isEmpty();
       paint.setColor(
           red
               ? 0xfff3dfe1

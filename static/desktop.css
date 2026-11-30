@@ -125,7 +125,7 @@
 .desktop .compact-weeks .cell .date-heading .date { font-size:19px; }
 
 .desktop .cell.saturday:not(.holiday) .date-heading .date,
-.desktop .weekdays span:last-child { color:rgb(0,0,255); }
+.desktop .weekdays span:last-child { color:rgb(138,196,255); }
 .desktop .cell.saturday.today .date-heading .date { background:transparent; outline:2px solid #d83d3d; }
 
 .desktop .cell.saturday.holiday .date-heading .date { color:#ffb9bf; }

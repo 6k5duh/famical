@@ -105,7 +105,7 @@
 }
 
 .cell.saturday:not(.holiday) .date-heading .date,
-.weekdays span:last-child { color:rgb(0,0,255); }
+.weekdays span:last-child { color:rgb(36,94,168); }
 .cell.saturday.today .date-heading .date { background:transparent; outline:2px solid #d83d3d; }
 
 .cell.saturday.holiday .date-heading .date { color:#a02e38; }

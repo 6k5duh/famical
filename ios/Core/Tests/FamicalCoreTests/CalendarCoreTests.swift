@@ -13,7 +13,7 @@ final class CalendarCoreTests: XCTestCase {
         func date(_ day: Int) -> Date { c.date(from:DateComponents(year:2026,month:11,day:day))! }
         XCTAssertEqual(CalendarMath.shift(date(17),team:"A",enabled:true,calendar:c),"A조 야간")
         XCTAssertEqual(CalendarMath.shift(date(23),team:"B",enabled:true,calendar:c),"B조 야간")
-        XCTAssertEqual(CalendarMath.shift(date(21),team:"A",enabled:true,calendar:c),"")
+        XCTAssertEqual(CalendarMath.shift(date(21),team:"A",enabled:true,calendar:c),"A조 야간")
         XCTAssertEqual(CalendarMath.shift(date(17),team:"A",enabled:false,calendar:c),"")
         XCTAssertEqual(CalendarMath.monthCells(date(17),calendar:c).compactMap{$0},Array(1...30))
     }

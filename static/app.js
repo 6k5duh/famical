@@ -1,4 +1,4 @@
-import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs?v=2.0.3';
+import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs?v=2.0.4';
 const $ = id => document.getElementById(id);
 let csrf = '', me = null, events = [], lunar = {}, holidays = {}, cursor = new Date(), requestNo = 0, preferenceEpoch = 0, savingPreferences = false;
 const key = 'familyCalendar.shift';
@@ -63,7 +63,7 @@ async function load() {
   } catch(e) { say(e.message); }
 }
 function shift(d) {
-  if (!prefs.on || d.getDay()===0 || d.getDay()===6) return '';
+  if (!prefs.on || d.getDay()===0) return '';
   if (prefs.team==='none') return 'day';
   const weeks=Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,10,16))/604800000);
   const aNight=((weeks%2)+2)%2===0;
@@ -104,7 +104,7 @@ function render() {
       cell.setAttribute('data-date',stamp);
       if(outsideMonth) cell.classList.add('outside-month');
       if(col===6) cell.classList.add('saturday');
-      if([0,6].includes(col)) cell.classList.add('weekend'); if(s) cell.classList.add(s);
+      if(col===0) cell.classList.add('weekend'); if(s) cell.classList.add(s);
       if(stamp===iso(new Date())) cell.classList.add('today');
       const heading=document.createElement('div'); heading.className='date-heading';
       const num=document.createElement('span'); num.className='date'; num.textContent=day; heading.append(num);

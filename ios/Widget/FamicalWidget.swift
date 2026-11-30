@@ -61,7 +61,7 @@ struct CalendarWidgetView:View {
     private var monthGrid:some View {
         let cells=CalendarMath.monthCells(entry.date)
         return LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:2),count:7),spacing:2) {
-            ForEach(Array(["일","월","화","수","목","금","토"].enumerated()),id:\.offset) { index,label in Text(label).font(.system(size:9)).foregroundColor(index == 6 ? Color(red:0,green:0,blue:1) : index == 0 ? .red : green) }
+            ForEach(Array(["일","월","화","수","목","금","토"].enumerated()),id:\.offset) { index,label in Text(label).font(.system(size:9)).foregroundColor(index == 6 ? Color(red:36/255,green:94/255,blue:168/255) : index == 0 ? .red : green) }
             ForEach(Array(cells.enumerated()),id:\.offset) { _,day in
                 if let day {
                     let date=CalendarMath.calendar.date(bySetting:.day,value:day,of:entry.date) ?? entry.date
@@ -80,12 +80,12 @@ struct CalendarWidgetView:View {
         }
     }
     private func dateTextColor(_ date: Date) -> Color {
-        if CalendarDayColor.isBlueSaturday(date) { return Color(red:0,green:0,blue:1) }
+        if CalendarDayColor.isBlueSaturday(date) { return Color(red:36/255,green:94/255,blue:168/255) }
         return CalendarDayColor.isHoliday(date) || CalendarMath.calendar.component(.weekday,from:date) == 1 ? .red : green
     }
     private func dayColor(_ date:Date) -> Color {
         let weekday=CalendarMath.calendar.component(.weekday,from:date)
-        if weekday == 1 || weekday == 7 { return Color(red:243/255,green:223/255,blue:225/255) }
+        if weekday == 1 || CalendarDayColor.isHoliday(date) { return Color(red:243/255,green:223/255,blue:225/255) }
         let shift=CalendarMath.shift(date,team:SharedStore.team,enabled:SharedStore.shiftEnabled)
         if shift.hasSuffix("야간") { return Color(red:247/255,green:239/255,blue:187/255) }
         return shift.isEmpty ? .clear:Color(red:220/255,green:233/255,blue:216/255)

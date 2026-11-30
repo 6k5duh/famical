@@ -40,7 +40,7 @@ namespace Famical.Windows
             Children.Add(status);
             var weekdays = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7 };
             foreach (string name in new[] { "일", "월", "화", "수", "목", "금", "토" })
-                weekdays.Children.Add(new TextBlock { Text = name, Foreground = name == "토" ? Brushes.Blue : name == "일" ? Brush("#ff737b") : Brushes.White, TextAlignment = TextAlignment.Center, Margin = new Thickness(2) });
+                weekdays.Children.Add(new TextBlock { Text = name, Foreground = name == "토" ? Brush("#8ac4ff") : name == "일" ? Brush("#ff737b") : Brushes.White, TextAlignment = TextAlignment.Center, Margin = new Thickness(2) });
             SetDock(weekdays, Dock.Top);
             Children.Add(weekdays);
             Children.Add(days);
@@ -79,11 +79,11 @@ namespace Famical.Windows
         internal static SolidColorBrush Brush(string value) => (SolidColorBrush)new BrushConverter().ConvertFromString(value);
         private Brush DateColor(DateTime date) =>
             almanac.Holiday(date) != "" || date.DayOfWeek == DayOfWeek.Sunday
-                ? Brush("#ff737b") : date.DayOfWeek == DayOfWeek.Saturday ? Brushes.Blue : Brushes.White;
+                ? Brush("#ff737b") : date.DayOfWeek == DayOfWeek.Saturday ? Brush("#8ac4ff") : Brushes.White;
 
         private string Shift(DateTime day, NativeUser user)
         {
-            if (user == null || user.shift_on == 0 || !Almanac.Weekday(day))
+            if (user == null || user.shift_on == 0 || day.DayOfWeek == DayOfWeek.Sunday)
                 return "";
             if (user.shift_team == "none")
                 return "주간";
@@ -143,7 +143,7 @@ namespace Famical.Windows
                     BorderBrush = Brush(date == DateTime.Today ? "#e65353" : "#476079"),
                     BorderThickness = new Thickness(date == DateTime.Today ? 2 : .5),
                     ClipToBounds = true,
-                    Background = Brush(!Almanac.Weekday(date) || holiday != "" ? "#392d39" : shift == "야간" ? "#293350" : shift == "주간" ? "#18404f" : "#16344a"),
+                    Background = Brush(date.DayOfWeek == DayOfWeek.Sunday || holiday != "" ? "#392d39" : shift == "야간" ? "#293350" : shift == "주간" ? "#18404f" : "#16344a"),
                     Opacity = outside ? .55 : 1
                 };
                 border.MouseLeftButtonDown += (_, e) =>

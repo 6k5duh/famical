@@ -116,7 +116,7 @@ public class CalendarSyncTest {
         DeviceCalendars.Item i=new DeviceCalendars.Item();i.id=1;i.title="여행";i.note="";i.allDay=true;i.start=values.getAsLong("dtstart");i.end=values.getAsLong("dtend");assertEquals("2026-11-19",i.payload().getString("end_day"));
     }
     @Test public void noShiftAlwaysUsesDayOnWeekdays() {
-        assertEquals("주간",WidgetSummary.shift(LocalDate.of(2026,11,17),"none",true));assertEquals("주간",WidgetSummary.shift(LocalDate.of(2026,11,23),"none",true));assertEquals("",WidgetSummary.shift(LocalDate.of(2026,11,21),"none",true));assertEquals("",WidgetSummary.shift(LocalDate.of(2026,11,17),"none",false));
+        assertEquals("주간",WidgetSummary.shift(LocalDate.of(2026,11,17),"none",true));assertEquals("주간",WidgetSummary.shift(LocalDate.of(2026,11,23),"none",true));assertEquals("주간",WidgetSummary.shift(LocalDate.of(2026,11,21),"none",true));assertEquals("",WidgetSummary.shift(LocalDate.of(2026,11,17),"none",false));
     }
     @Test public void projectionEditsNeverOverwriteLunarRule() {
         assertEquals("conflict",CalendarSync.decide(true,false,"projection","native"));assertEquals("conflict",CalendarSync.decide(true,true,"projection","server"));assertEquals("native",CalendarSync.decide(true,false,"occurrence",""));

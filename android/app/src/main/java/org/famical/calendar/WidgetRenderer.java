@@ -25,7 +25,7 @@ final class WidgetRenderer {
         views.setTextViewText(R.id.widget_title,today.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일 EEEE",Locale.KOREAN)));
         views.setTextViewTextSize(R.id.widget_title,TypedValue.COMPLEX_UNIT_SP,width>=400?26:21);
         views.setInt(R.id.widget_title,"setMaxLines",2);
-        views.setTextColor(R.id.weekday_6, 0xff0000ff);
+        views.setTextColor(R.id.weekday_6, 0xff8ac4ff);
         String shift=WidgetSummary.shift(today,team,enabled);
         views.setTextViewText(R.id.widget_shift,shift);
         views.setViewVisibility(R.id.widget_shift,shift.isEmpty()||height<280?View.GONE:View.VISIBLE);
@@ -46,7 +46,7 @@ final class WidgetRenderer {
                     .setData(android.net.Uri.parse("famical://calendar/"+date))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 views.setOnClickPendingIntent(CELLS[i],PendingIntent.getActivity(context,0,openDay,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
-                views.setInt(CELLS[i],"setBackgroundResource",background(date,team,enabled,selected));
+                views.setInt(CELLS[i],"setBackgroundResource",background(date,team,enabled,selected, !NativeCalendar.get(context).holiday(date).isEmpty()));
                 java.util.List<Integer> colors=monthColors.get(day);
                 views.setViewVisibility(MARKERS[i],colors.isEmpty()?View.INVISIBLE:View.VISIBLE);
                 for(int j=0;j<3;j++) {
@@ -69,8 +69,8 @@ final class WidgetRenderer {
         views.setOnClickPendingIntent(R.id.widget_refresh,PendingIntent.getBroadcast(context,0,update,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
         return views;
     }
-    private static int background(LocalDate date,String team,boolean enabled,boolean selected) {
-        if(date.getDayOfWeek().getValue()>=6) return selected?R.drawable.day_cell_weekend_today:R.drawable.day_cell_weekend;
+    private static int background(LocalDate date,String team,boolean enabled,boolean selected,boolean holiday) {
+        if(date.getDayOfWeek().getValue()==7 || holiday) return selected?R.drawable.day_cell_weekend_today:R.drawable.day_cell_weekend;
         String shift=WidgetSummary.shift(date,team,enabled);
         if(shift.endsWith("야간"))return selected?R.drawable.day_cell_night_today:R.drawable.day_cell_night;
         if(!shift.isEmpty())return selected?R.drawable.day_cell_day_today:R.drawable.day_cell_day;

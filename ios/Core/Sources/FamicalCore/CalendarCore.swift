@@ -49,7 +49,7 @@ public enum CalendarMath {
     }
     public static func shift(_ date: Date, team: String, enabled: Bool, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
         let weekday=calendar.component(.weekday,from:date)
-        guard enabled, weekday != 1, weekday != 7,
+        guard enabled, weekday != 1,
               let anchor=calendar.date(from:DateComponents(year:2026,month:11,day:16)),
               let days=calendar.dateComponents([.day],from:calendar.startOfDay(for:anchor),to:calendar.startOfDay(for:date)).day else { return "" }
         if team == "none" { return "주간" }

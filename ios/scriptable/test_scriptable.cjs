@@ -31,7 +31,7 @@ test('only HTTPS origins are accepted',async()=>{
 });
 test('calendar shifts and private event filtering',async()=>{
  const {f}=await create();const cfg={team:'A',shiftOn:true,includePrivate:false};
- assert.equal(f.shiftFor(new Date(2026,10,17),cfg),'A조 야간');assert.equal(f.shiftFor(new Date(2026,10,23),cfg),'A조 주간');assert.equal(f.shiftFor(new Date(2026,10,21),cfg),'');assert.equal(f.shiftFor(new Date(2026,10,17),{...cfg,team:'none'}),'주간');assert.equal(f.shiftFor(new Date(2026,10,23),{...cfg,team:'none'}),'주간');assert.equal(f.shiftFor(new Date(2026,10,17),{...cfg,team:'none',shiftOn:false}),'');
+ assert.equal(f.shiftFor(new Date(2026,10,17),cfg),'A조 야간');assert.equal(f.shiftFor(new Date(2026,10,23),cfg),'A조 주간');assert.equal(f.shiftFor(new Date(2026,10,21),cfg),'A조 야간');assert.equal(f.shiftFor(new Date(2026,10,17),{...cfg,team:'none'}),'주간');assert.equal(f.shiftFor(new Date(2026,10,23),{...cfg,team:'none'}),'주간');assert.equal(f.shiftFor(new Date(2026,10,17),{...cfg,team:'none',shiftOn:false}),'');
  const events=[{day:'2026-11-16',end_day:'2026-11-18',visibility:'shared'},{day:'2026-11-17',visibility:'private'}];
  assert.equal(f.visibleToday(events,new Date(2026,10,17),cfg).length,1);assert.equal(f.visibleToday(events,new Date(2026,10,17),{...cfg,includePrivate:true}).length,2);
 });
@@ -54,7 +54,7 @@ test('future range markers preserve colors and respect private visibility',async
 
 test('Saturday blue yields to public and company holidays',()=>{
  const color=new Function(source+';return calendarDateColor;')();
- assert.equal(color(new Date(2026,10,28)), '0000ff');
+ assert.equal(color(new Date(2026,10,28)), '245ea8');
  assert.equal(color(new Date(2027,11,25)), 'a6485b');
  assert.equal(color(new Date(2027,0,2)), 'a6485b');
  assert.equal(color(new Date(2026,10,29)), 'a6485b');

@@ -1,8 +1,8 @@
 # 달력 다운로드
 
-[Android v2.2.4 APK 다운로드](famical-android-2.2.4.apk) · [Android 설치 안내](../android/README.md)
+[Android v2.2.5 APK 다운로드](famical-android-2.2.5.apk) · [Android 설치 안내](../android/README.md)
 
-[Windows v2.0.9 x64 ZIP 다운로드](famical-windows-2.0.9-x64.zip) · [Windows 설치 안내](../windows/README.md)
+[Windows v2.0.10 x64 ZIP 다운로드](famical-windows-2.0.10-x64.zip) · [Windows 설치 안내](../windows/README.md)
 
 Android v2.1.2은 좌우 월 이동 슬라이드와 달력 접기·펼치기의 부드러운 높이 전환을 제공합니다. 접힌 달력 아래에는 선택한 날짜의 일정 3줄을 표시하며 추가 일정은 목록을 스크롤해 확인합니다. 달력을 아래로 밀면 다시 펼칩니다.
 
@@ -47,3 +47,5 @@ Android v2.2.3은 위젯 버전·상태 문구를 숨기고 상단 날짜를 4sp
 Windows v2.0.8은 빠른 일정 입력창의 날짜를 16pt로 키우고 평일은 흰색, 주말·공휴일·등록된 회사 휴무일은 빨간색으로 표시합니다.
 
 Windows v2.0.9, Android v2.2.4(앱·위젯), 웹/NAS v2.0.3과 iPhone 위젯 소스에 일반 토요일 파란색 RGB(0,0,255)를 적용했습니다. 공휴일·회사 휴무일은 빨간색이 우선합니다. 웹은 NAS 소스 교체 후 재빌드하고, Scriptable은 최신 스크립트를 다시 가져오세요. iOS 네이티브 위젯은 소스만 업데이트했으며 새 IPA를 빌드하지 않았습니다.
+
+Windows v2.0.10 / Android v2.2.5 / 웹 v2.0.4와 iPhone 위젯은 토요일 숫자의 명암 대비를 높이고 일반 토요일에 주간·야간 배경을 적용합니다. 공휴일·회사 휴무일은 휴무 표시가 우선하며 회사 연속 일정에서는 여전히 토·일을 제외합니다.

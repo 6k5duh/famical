@@ -33,7 +33,7 @@ async function setup(){
 }
 test('saved account setting overrides stale device preference and no-shift is always weekday day',async()=>{
   const {f,e,storage}=await setup();assert.equal(e('team').value,'B');
-  e('team').value='none';await e('team').onchange();assert.equal(f.shift(new Date(2026,10,17)),'day');assert.equal(f.shift(new Date(2026,10,23)),'day');assert.equal(f.shift(new Date(2026,10,21)),'');
+  e('team').value='none';await e('team').onchange();assert.equal(f.shift(new Date(2026,10,17)),'day');assert.equal(f.shift(new Date(2026,10,23)),'day');assert.equal(f.shift(new Date(2026,10,21)),'day');
   await f.boot();assert.equal(e('team').value,'none');assert.equal(JSON.parse(storage.get('familyCalendar.shift')).team,'none');
   e('shiftOn').checked=false;await e('shiftOn').onchange();await f.boot();assert.equal(f.shift(new Date(2026,10,17)),'');
 });

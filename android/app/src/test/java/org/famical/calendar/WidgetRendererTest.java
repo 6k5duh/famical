@@ -50,16 +50,25 @@ public class WidgetRendererTest {
     @Test public void saturdayIsBlueUnlessItIsAHolidayOrCompanyClosure() {
         Context context=RuntimeEnvironment.getApplication();
         NativeCalendar calendar=NativeCalendar.get(context);
-        assertEquals(0xff0000ff,calendar.dateColor(LocalDate.of(2026,11,28),1,2));
+        assertEquals(0xff245ea8,calendar.dateColor(LocalDate.of(2026,11,28),1,2));
         assertEquals(2,calendar.dateColor(LocalDate.of(2027,12,25),1,2));
         assertFalse(calendar.holiday(LocalDate.of(2027,1,2)).isEmpty());
         assertEquals(2,calendar.dateColor(LocalDate.of(2027,1,2),1,2));
         assertEquals(2,calendar.dateColor(LocalDate.of(2026,11,29),1,2));
         assertEquals(1,calendar.dateColor(LocalDate.of(2026,11,30),1,2));
         View normal=render(300,480,LocalDate.of(2026,11,28));
-        assertEquals(0xff0000ff,((TextView)normal.findViewById(R.id.day_27)).getCurrentTextColor());
+        assertEquals(0xff245ea8,((TextView)normal.findViewById(R.id.day_27)).getCurrentTextColor());
         View holiday=render(300,480,LocalDate.of(2027,1,2));
         assertEquals(0xffa6485b,((TextView)holiday.findViewById(R.id.day_6)).getCurrentTextColor());
+    }
+    @Test public void saturdayUsesShiftBackgroundAndSundayStaysWeekend() {
+        View view=render(300,480,LocalDate.of(2026,11,17));
+        assertTrue(countColor(view.findViewById(R.id.cell_20),0xfff7efbb)>0);
+        assertTrue(countColor(view.findViewById(R.id.cell_27),0xffdce9d8)>0);
+        assertTrue(countColor(view.findViewById(R.id.cell_21),0xfff3dfe1)>0);
+        RuntimeEnvironment.getApplication().getSharedPreferences("famical",0).edit().putBoolean("widget_shift",false).apply();
+        view=render(300,480,LocalDate.of(2026,11,17));
+        assertTrue(countColor(view.findViewById(R.id.cell_20),0xfff6f5ef)>0);
     }
     @Test public void largeCalendarFillsWidgetInsteadOfLeavingBlankSpace() {
         Context c=RuntimeEnvironment.getApplication();

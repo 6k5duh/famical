@@ -7,7 +7,7 @@ public class WidgetSummaryTest {
         assertEquals("A조 야간",WidgetSummary.shift(LocalDate.of(2026,11,17),"A",true));
         assertEquals("A조 주간",WidgetSummary.shift(LocalDate.of(2026,11,23),"A",true));
         assertEquals("B조 야간",WidgetSummary.shift(LocalDate.of(2026,11,23),"B",true));
-        assertEquals("",WidgetSummary.shift(LocalDate.of(2026,11,21),"A",true));
+        assertEquals("A조 야간",WidgetSummary.shift(LocalDate.of(2026,11,21),"A",true));
         assertEquals("",WidgetSummary.shift(LocalDate.of(2026,11,17),"A",false));
     }
     @Test public void calendarKeepsAllDatesAndWeekBoundaries() {
