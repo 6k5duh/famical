@@ -25,6 +25,7 @@ final class WidgetRenderer {
         views.setTextViewText(R.id.widget_title,today.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일 EEEE",Locale.KOREAN)));
         views.setTextViewTextSize(R.id.widget_title,TypedValue.COMPLEX_UNIT_SP,width>=400?26:21);
         views.setInt(R.id.widget_title,"setMaxLines",2);
+        views.setTextColor(R.id.weekday_6, 0xff0000ff);
         String shift=WidgetSummary.shift(today,team,enabled);
         views.setTextViewText(R.id.widget_shift,shift);
         views.setViewVisibility(R.id.widget_shift,shift.isEmpty()||height<280?View.GONE:View.VISIBLE);
@@ -39,6 +40,7 @@ final class WidgetRenderer {
             views.setTextViewText(DAYS[i],active?String.valueOf(day):"");
             if(active) {
                 LocalDate date=today.withDayOfMonth(day);boolean selected=day==today.getDayOfMonth();
+                views.setTextColor(DAYS[i], NativeCalendar.get(context).dateColor(date, 0xff233a32, 0xffa6485b));
                 Intent openDay=new Intent(context,MainActivity.class)
                     .setAction(Intent.ACTION_VIEW)
                     .setData(android.net.Uri.parse("famical://calendar/"+date))

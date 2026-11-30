@@ -1,6 +1,6 @@
 {
-  "version_name": "2.2.3",
-  "version_code": 15,
+  "version_name": "2.2.4",
+  "version_code": 16,
   "application_id": "org.famical.calendar",
   "min_sdk": 26,
   "target_sdk": 35,
@@ -13,22 +13,23 @@
   "app_foreground_sync_seconds": 60,
   "widget_refresh_request_minutes": 60,
   "signing": "Same development certificate as v1.2.1, optimized release build, debugging disabled",
-  "apk_bytes": 100150,
-  "apk_sha256": "2ba7b04af84858b75b7d3d96c56281f7d51765cdeea980226e73219ea8db3e21",
+  "apk_bytes": 100286,
+  "apk_sha256": "bf10efa7f8fb0bae37939178925f0c0af6ea662a7ce4ed4964ecc88a145e0e92",
   "unit_tests": {
-    "tests": 60,
-    "failures": 0
+    "tests": 61,
+    "failures": 0,
+    "errors": 0
   },
   "lint": {
     "errors": 0,
     "warnings": 53
   },
   "windows": {
-    "version": "2.0.8",
+    "version": "2.0.9",
     "native_ui": "WPF",
     "local_store": "atomic JSON encrypted with Windows DPAPI",
-    "zip_bytes": 58669,
-    "zip_sha256": "e4a7b8477b9ffaf34fe3d5e51c2510e6f69c2193c1a8d87199434999fd6c9c9e",
+    "zip_bytes": 58742,
+    "zip_sha256": "f5c54876df22d127d6144f123e37d6fafedebe66e2a3fa6e689d6a45ad21b3fc",
     "build_warnings": 0,
     "blank_date_double_click_quick_add": true,
     "quick_add_escape_cancels": true,
@@ -111,7 +112,7 @@
   },
   "sync_timestamp_hidden": true,
   "web": {
-    "version": "2.0.2",
+    "version": "2.0.3",
     "server_tests": 31,
     "javascript_tests": 7,
     "browser_checked": [
@@ -134,5 +135,22 @@
       300,
       480
     ]
+  },
+  "saturday_color": {
+    "rgb": [
+      0,
+      0,
+      255
+    ],
+    "holiday_priority": "public and company holidays stay red",
+    "applies_to": [
+      "windows",
+      "android",
+      "android widget",
+      "web",
+      "scriptable",
+      "iOS widget source"
+    ],
+    "ios_native_build_tested": false
   }
 }

@@ -47,6 +47,20 @@ public class WidgetRendererTest {
             assertEquals(View.VISIBLE,view.findViewById(R.id.widget_refresh).getVisibility());
         }
     }
+    @Test public void saturdayIsBlueUnlessItIsAHolidayOrCompanyClosure() {
+        Context context=RuntimeEnvironment.getApplication();
+        NativeCalendar calendar=NativeCalendar.get(context);
+        assertEquals(0xff0000ff,calendar.dateColor(LocalDate.of(2026,11,28),1,2));
+        assertEquals(2,calendar.dateColor(LocalDate.of(2027,12,25),1,2));
+        assertFalse(calendar.holiday(LocalDate.of(2027,1,2)).isEmpty());
+        assertEquals(2,calendar.dateColor(LocalDate.of(2027,1,2),1,2));
+        assertEquals(2,calendar.dateColor(LocalDate.of(2026,11,29),1,2));
+        assertEquals(1,calendar.dateColor(LocalDate.of(2026,11,30),1,2));
+        View normal=render(300,480,LocalDate.of(2026,11,28));
+        assertEquals(0xff0000ff,((TextView)normal.findViewById(R.id.day_27)).getCurrentTextColor());
+        View holiday=render(300,480,LocalDate.of(2027,1,2));
+        assertEquals(0xffa6485b,((TextView)holiday.findViewById(R.id.day_6)).getCurrentTextColor());
+    }
     @Test public void largeCalendarFillsWidgetInsteadOfLeavingBlankSpace() {
         Context c=RuntimeEnvironment.getApplication();
         assertNotEquals("A new layout ID must force launcher reinflation after the APK update",R.layout.calendar_widget_grid,WidgetRenderer.create(c,300,480,LocalDate.of(2026,11,17),"갱신").getLayoutId());

@@ -51,3 +51,12 @@ test('future range markers preserve colors and respect private visibility',async
  assert.deepEqual(f.eventColors(month,new Date(2026,10,27),cfg),[]);
  assert.equal(f.eventColors(all,new Date(2026,10,25),{includePrivate:true}).length,2);
 });
+
+test('Saturday blue yields to public and company holidays',()=>{
+ const color=new Function(source+';return calendarDateColor;')();
+ assert.equal(color(new Date(2026,10,28)), '0000ff');
+ assert.equal(color(new Date(2027,11,25)), 'a6485b');
+ assert.equal(color(new Date(2027,0,2)), 'a6485b');
+ assert.equal(color(new Date(2026,10,29)), 'a6485b');
+ assert.equal(color(new Date(2026,10,30)), '285449');
+});

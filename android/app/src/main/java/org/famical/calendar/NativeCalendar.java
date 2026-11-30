@@ -49,6 +49,11 @@ final class NativeCalendar {
         : value;
   }
 
+  int dateColor(LocalDate day, int normal, int holidayColor) {
+    if (!holiday(day).isEmpty() || day.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) return holidayColor;
+    return day.getDayOfWeek() == java.time.DayOfWeek.SATURDAY ? 0xff0000ff : normal;
+  }
+
   String holiday(LocalDate day) {
     return holidays.optString(day.toString(), "");
   }

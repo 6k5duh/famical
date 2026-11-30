@@ -103,3 +103,9 @@
   .cell .date-heading .date { font-size:22px; }
   .today .date-heading .date { width:28px; height:28px; }
 }
+
+.cell.saturday:not(.holiday) .date-heading .date,
+.weekdays span:last-child { color:rgb(0,0,255); }
+.cell.saturday.today .date-heading .date { background:transparent; outline:2px solid #d83d3d; }
+
+.cell.saturday.holiday .date-heading .date { color:#a02e38; }

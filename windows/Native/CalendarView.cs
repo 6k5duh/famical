@@ -40,7 +40,7 @@ namespace Famical.Windows
             Children.Add(status);
             var weekdays = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7 };
             foreach (string name in new[] { "일", "월", "화", "수", "목", "금", "토" })
-                weekdays.Children.Add(new TextBlock { Text = name, TextAlignment = TextAlignment.Center, Margin = new Thickness(2) });
+                weekdays.Children.Add(new TextBlock { Text = name, Foreground = name == "토" ? Brushes.Blue : name == "일" ? Brush("#ff737b") : Brushes.White, TextAlignment = TextAlignment.Center, Margin = new Thickness(2) });
             SetDock(weekdays, Dock.Top);
             Children.Add(weekdays);
             Children.Add(days);
@@ -77,6 +77,10 @@ namespace Famical.Windows
         internal static void RoundButton(Button button) => button.Template = RoundedButtonTemplate;
 
         internal static SolidColorBrush Brush(string value) => (SolidColorBrush)new BrushConverter().ConvertFromString(value);
+        private Brush DateColor(DateTime date) =>
+            almanac.Holiday(date) != "" || date.DayOfWeek == DayOfWeek.Sunday
+                ? Brush("#ff737b") : date.DayOfWeek == DayOfWeek.Saturday ? Brushes.Blue : Brushes.White;
+
         private string Shift(DateTime day, NativeUser user)
         {
             if (user == null || user.shift_on == 0 || !Almanac.Weekday(day))
@@ -168,8 +172,7 @@ namespace Famical.Windows
                 number.FontSize += 6;
                 number.Padding = new Thickness(0);
                 number.Background = Brushes.Transparent;
-                if (!Almanac.Weekday(date) || holiday != "")
-                    number.Foreground = Brush("#ffb9bf");
+                number.Foreground = DateColor(date);
                 head.Children.Add(number);
                 var moon = new TextBlock { Text = almanac.Lunar(date), FontSize = 9, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
                 head.Children.Add(moon);
@@ -294,8 +297,7 @@ namespace Famical.Windows
                 Text = date.ToString("yyyy년 M월 d일"),
                 FontSize = 16.0 * 96 / 72, // WPF uses device-independent pixels; display at 16pt.
                 FontWeight = FontWeights.SemiBold,
-                Foreground = !Almanac.Weekday(date) || almanac.Holiday(date) != ""
-                    ? Brush("#ff737b") : Brushes.White
+                Foreground = DateColor(date)
             });
             var titleBox = Field(form, "일정 (새 일정은 한 줄에 하나씩)", item.title, source == null);
             if (source == null)

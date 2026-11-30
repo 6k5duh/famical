@@ -61,13 +61,13 @@ struct CalendarWidgetView:View {
     private var monthGrid:some View {
         let cells=CalendarMath.monthCells(entry.date)
         return LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:2),count:7),spacing:2) {
-            ForEach(Array(["일","월","화","수","목","금","토"].enumerated()),id:\.offset) { _,label in Text(label).font(.system(size:9)).foregroundStyle(.secondary) }
+            ForEach(Array(["일","월","화","수","목","금","토"].enumerated()),id:\.offset) { index,label in Text(label).font(.system(size:9)).foregroundColor(index == 6 ? Color(red:0,green:0,blue:1) : index == 0 ? .red : green) }
             ForEach(Array(cells.enumerated()),id:\.offset) { _,day in
                 if let day {
                     let date=CalendarMath.calendar.date(bySetting:.day,value:day,of:entry.date) ?? entry.date
                     let marked=(entry.snapshot.monthEvents ?? entry.snapshot.events).filter { $0.occurs(on:CalendarMath.stamp(date)) && (SharedStore.includePrivate || $0.visibility != "private") }
                     VStack(spacing:0) {
-                        Text("\(day)").font(.system(size:family == .systemLarge ? 13:8,weight:day == CalendarMath.calendar.component(.day,from:entry.date) ? .bold:.regular))
+                        Text("\(day)").foregroundColor(dateTextColor(date)).font(.system(size:family == .systemLarge ? 13:8,weight:day == CalendarMath.calendar.component(.day,from:entry.date) ? .bold:.regular))
                         HStack(spacing:1) {
                             ForEach(Array(marked.prefix(3).enumerated()),id:\.offset) { _,event in Capsule().fill(barColor(event.color)).frame(height:2) }
                         }.frame(height:2)
@@ -78,6 +78,10 @@ struct CalendarWidgetView:View {
                 } else { Text(" ").font(.system(size:9)) }
             }
         }
+    }
+    private func dateTextColor(_ date: Date) -> Color {
+        if CalendarDayColor.isBlueSaturday(date) { return Color(red:0,green:0,blue:1) }
+        return CalendarDayColor.isHoliday(date) || CalendarMath.calendar.component(.weekday,from:date) == 1 ? .red : green
     }
     private func dayColor(_ date:Date) -> Color {
         let weekday=CalendarMath.calendar.component(.weekday,from:date)

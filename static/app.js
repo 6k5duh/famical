@@ -1,4 +1,4 @@
-import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs?v=2.0.2';
+import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs?v=2.0.3';
 const $ = id => document.getElementById(id);
 let csrf = '', me = null, events = [], lunar = {}, holidays = {}, cursor = new Date(), requestNo = 0, preferenceEpoch = 0, savingPreferences = false;
 const key = 'familyCalendar.shift';
@@ -103,6 +103,7 @@ function render() {
       const outsideMonth=d.getMonth()!==m || d.getFullYear()!==y;
       cell.setAttribute('data-date',stamp);
       if(outsideMonth) cell.classList.add('outside-month');
+      if(col===6) cell.classList.add('saturday');
       if([0,6].includes(col)) cell.classList.add('weekend'); if(s) cell.classList.add(s);
       if(stamp===iso(new Date())) cell.classList.add('today');
       const heading=document.createElement('div'); heading.className='date-heading';

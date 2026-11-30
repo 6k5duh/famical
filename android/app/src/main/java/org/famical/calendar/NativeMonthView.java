@@ -215,7 +215,7 @@ final class NativeMonthView extends View {
           col * width + dp(5),
           dp(15),
           11,
-          col == 0 || col == 6 ? 0xffa6485b : 0xff285449,
+          col == 6 ? 0xff0000ff : col == 0 ? 0xffa6485b : 0xff285449,
           width - dp(5));
     for (int i = 0; i < count; i++) {
       LocalDate day = first.plusDays(i);
@@ -250,7 +250,7 @@ final class NativeMonthView extends View {
           left + dp(4),
           top + dp(17),
           14,
-          red ? 0xffa6485b : 0xff233a32,
+          calendar.dateColor(day, 0xff233a32, 0xffa6485b),
           width - dp(7));
       text(canvas, shift, left + width - dp(22), top + dp(13), 8, 0xff57654d, dp(22));
       text(canvas, calendar.lunar(day), left + dp(3), top + dp(29), 8, 0xff65705a, width - dp(6));
