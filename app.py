@@ -11,7 +11,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 from calendar_holidays import holidays_for_year
 
-APP_VERSION = '2.0.4'
+APP_VERSION = '2.1.0'
 EVENT_COLORS = [
     {'id': 'sage', 'label': '숲초록', 'hex': '#36705b'},
     {'id': 'blue', 'label': '파랑', 'hex': '#3568a1'},
@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS attempts(username TEXT PRIMARY KEY, count INTEGER, si
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         expires_at INTEGER NOT NULL
     )""")
+    c.execute('BEGIN IMMEDIATE')
     existing={r[1] for r in c.execute('PRAGMA table_info(events)')}
     for name, definition in [('calendar_type', "TEXT NOT NULL DEFAULT 'solar'"), ('annual', 'INTEGER NOT NULL DEFAULT 0'), ('leap', 'INTEGER NOT NULL DEFAULT 0'), ('end_day', "TEXT NOT NULL DEFAULT ''"), ('visibility', "TEXT NOT NULL DEFAULT 'shared'"), ('color', "TEXT NOT NULL DEFAULT 'sage'")]:
         if name not in existing: c.execute(f'ALTER TABLE events ADD COLUMN {name} {definition}')
@@ -76,8 +77,16 @@ CREATE TABLE IF NOT EXISTS attempts(username TEXT PRIMARY KEY, count INTEGER, si
     user_columns={r[1] for r in c.execute('PRAGMA table_info(users)')}
     for name, definition in [('shift_team', "TEXT NOT NULL DEFAULT 'A'"), ('shift_on', 'INTEGER NOT NULL DEFAULT 1')]:
         if name not in user_columns: c.execute(f'ALTER TABLE users ADD COLUMN {name} {definition}')
+    category_column = """ALTER TABLE events ADD COLUMN category TEXT NOT NULL DEFAULT 'family'
+        CHECK(category IN ('family','work','personal') AND (category != 'personal' OR visibility='private'))"""
     if 'category' not in existing:
-        c.execute("ALTER TABLE events ADD COLUMN category TEXT NOT NULL DEFAULT 'family' CHECK(category IN ('family','work'))")
+        c.execute(category_column)
+    elif "'personal'" not in c.execute("SELECT sql FROM sqlite_master WHERE name='events'").fetchone()[0]:
+        # Expand the original column constraint in place, preserving IDs and sync links.
+        c.execute("ALTER TABLE events RENAME COLUMN category TO previous_category")
+        c.execute(category_column)
+        c.execute("UPDATE events SET category=previous_category")
+        c.execute("ALTER TABLE events DROP COLUMN previous_category")
     if 'sync_readonly' not in existing:
         c.execute('ALTER TABLE events ADD COLUMN sync_readonly INTEGER NOT NULL DEFAULT 0')
     # Stable identities are essential for delayed device writes and tombstones.
@@ -345,6 +354,7 @@ def events():
 @required
 def save(eid=None):
     with db() as c:
+        c.execute('BEGIN IMMEDIATE')
         return write_event(c, eid, {} if request.method=='DELETE' else request.get_json() or {}, request.method)
 
 def write_event(c, eid, d, method):
@@ -382,8 +392,12 @@ def write_event(c, eid, d, method):
         if not isinstance(start_time, str) or (start_time and not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', start_time)): abort(400)
         titles_and_times.append((name.strip(), start_time))
     category = d.get('category', old['category'] if eid is not None else 'family')
-    if category not in ('family', 'work'):
+    if category not in ('family', 'work', 'personal'):
         abort(400)
+    if category == 'personal':
+        if eid and old['owner'] != session['uid']:
+            abort(403)
+        visibility = 'private'
     ids = []
     for title, clock in titles_and_times:
         values=(title,day,clock,note,kind,int(annual),int(leap),end_day,visibility,color,category)

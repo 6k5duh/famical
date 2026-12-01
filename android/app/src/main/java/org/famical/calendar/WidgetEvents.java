@@ -18,6 +18,7 @@ final class WidgetEvents {
         JSONArray response=new JSONArray(body), visible=new JSONArray();List<String> lines=new ArrayList<>();
         for(int i=0;i<response.length();i++) {
             JSONObject event=response.getJSONObject(i);
+            if ("personal".equals(event.optString("category"))) continue;
             boolean personal="private".equals(event.optString("visibility","shared"));
             if(personal&&!includePrivate)continue;
             String start=event.optString("day",""),end=event.optString("end_day",start);

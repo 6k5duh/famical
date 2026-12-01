@@ -1,7 +1,7 @@
 services:
   calendar:
     build: .
-    image: famical:2.0.4
+    image: famical:2.1.0
     container_name: famical
     restart: unless-stopped
     ports:

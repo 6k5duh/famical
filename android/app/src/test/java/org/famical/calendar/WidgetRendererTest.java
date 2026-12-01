@@ -132,6 +132,14 @@ public class WidgetRendererTest {
         assertEquals(1,WidgetEvents.monthColors(snapshot.monthEvents,java.time.YearMonth.of(2026,11),false).get(26).size());
         assertTrue(WidgetEvents.monthColors(snapshot.monthEvents,java.time.YearMonth.of(2026,11),false).get(27).isEmpty());
     }
+    @Test public void personalCategoryNeverAppearsOnHomeScreen() throws Exception {
+        org.json.JSONObject event = new org.json.JSONObject().put("day", "2026-11-17")
+            .put("title", "작성자 전용").put("category", "personal").put("visibility", "private");
+        WidgetEvents.Snapshot snapshot = WidgetEvents.parse(new org.json.JSONArray().put(event).toString(),
+            LocalDate.of(2026, 11, 17), true);
+        assertEquals("[]", snapshot.monthEvents);
+        assertFalse(snapshot.todayLines.contains("작성자 전용"));
+    }
     @Test public void crossMonthRangeIsClampedToDisplayedMonth() throws Exception {
         WidgetEvents.Snapshot snapshot=WidgetEvents.parse("[{\"day\":\"2026-10-30\",\"end_day\":\"2026-11-02\",\"title\":\"range\"}]",LocalDate.of(2026,11,17),false);
         java.util.List<java.util.List<Integer>> colors=WidgetEvents.monthColors(snapshot.monthEvents,java.time.YearMonth.of(2026,11),false);

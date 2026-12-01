@@ -1,4 +1,4 @@
-import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs?v=2.0.4';
+import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs?v=2.1.0';
 const $ = id => document.getElementById(id);
 let csrf = '', me = null, events = [], lunar = {}, holidays = {}, cursor = new Date(), requestNo = 0, preferenceEpoch = 0, savingPreferences = false;
 const key = 'familyCalendar.shift';
@@ -28,7 +28,10 @@ function show() {
   $('membersButton').hidden=!me?.admin;
   $('login').hidden=!!me; $('calendar').hidden=!me;
   $('who').textContent=me ? `${me.name} 님` : '';
-  if (!me) { events=[]; $('grid').replaceChildren(); }
+  if (!me) {
+    events=[]; $('grid').replaceChildren();
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  }
 }
 async function boot() {
   try { const d=await api('me'); csrf=d.csrf; me=d.user; if(me) applyPreferences(me); show(); if(me) await load(); }
@@ -52,6 +55,7 @@ async function load() {
     ]);
     if (n!==requestNo || !me) return;
     if(!account.user){me=null;show();return;}
+    if(account.user.id!==me.id){me=null;show();await boot();return;}
     if(epoch===preferenceEpoch&&!savingPreferences){me=account.user;applyPreferences(me);}
     // A range crossing a month boundary is returned by both monthly requests.
     events=[...new Map(pages.flatMap(page=>page[0]).map(event=>
@@ -76,7 +80,7 @@ function render() {
   const y=cursor.getFullYear(), m=cursor.getMonth(), offset=new Date(y,m,1).getDay(), last=new Date(y,m+1,0).getDate();
   const category = $('categoryView').value || 'all';
   const visible = events.filter(event =>
-    ($('eventView').value !== 'mine' || event.owner === me.id) &&
+    ((event.category !== 'personal' && $('eventView').value !== 'mine') || event.owner === me.id) &&
     (category === 'all' || event.category === category)
   );
   const weekCount = Math.ceil((offset + last) / 7);
@@ -167,7 +171,7 @@ function render() {
         const start=100*firstCurrent/spanDates.length, end=100*(lastCurrent+1)/spanDates.length;
         b.style.maskImage=`linear-gradient(to right, #0009 0% ${start}%, #000 ${start}% ${end}%, #0009 ${end}% 100%)`;
       }
-      const categoryLabel = ev.category === 'work' ? '회사' : '가족';
+      const categoryLabel = categoryLabels[ev.category] || '가족';
       const label = document.createElement('span');
       const prefix = document.createElement('span');
       prefix.className = 'event-prefix';
@@ -211,6 +215,7 @@ function dateHelp() {
     ? '음력 날짜는 숫자 8자리로 입력할 수 있습니다 (1900~2050년). 윤달 여부는 두 날짜에 함께 적용됩니다. 반복 시 날짜가 없는 해는 건너뜁니다.'
     : '양력 날짜는 숫자 8자리로 입력할 수 있습니다. 종료일까지 포함하며 최대 366일입니다. 매년 반복 시 2월 29일은 윤년에만 표시됩니다.';
 }
+const categoryLabels = {family: '가족', work: '회사', personal: '개인'};
 const desktopEntry = document.documentElement?.classList.contains('desktop') === true;
 function edit(ev, quickRequest = false) {
   const quick = (desktopEntry || quickRequest) && !ev.id;
@@ -219,14 +224,22 @@ function edit(ev, quickRequest = false) {
   f.elements.day.value=ev.source_day||ev.day||'';
   f.elements.end_day.value=ev.source_end_day||ev.end_day||'';
   f.elements.calendar_type.value=ev.calendar_type||'solar'; f.elements.color.value=ev.color||'sage';
-  f.elements.category.value = ev.category || (quick || $('categoryView').value === 'work' ? 'work' : 'family');
+  f.elements.category.value = ev.category || ($('categoryView').value === 'personal' ? 'personal' : quick || $('categoryView').value === 'work' ? 'work' : 'family');
   f.elements.visibility.value=ev.visibility || (quick ? 'private' : 'shared');
   f.elements.annual.checked=!!ev.annual; f.elements.leap.checked=!!ev.leap; dateHelp();
   const allowed=!ev.sync_readonly&&(!ev.id||me.admin||ev.owner===me.id);
   for(const field of ['title','day','end_day','clock','note','calendar_type','category','annual','leap']) f.elements[field].disabled=!allowed;
   for(const radio of f.querySelectorAll('[name=visibility],[name=color]')) radio.disabled=!allowed;
+  const personalOption = f.elements.category.querySelector('[value=personal]');
+  personalOption.disabled = !!ev.id && ev.owner !== me.id;
+  f.elements.category.onchange = () => {
+    const personal = f.elements.category.value === 'personal';
+    if (personal) f.elements.visibility.value = 'private';
+    f.querySelector('[name=visibility][value=shared]').disabled = !allowed || personal;
+  };
+  f.elements.category.onchange();
   $('save').hidden=!allowed; $('remove').hidden=!ev.id||!allowed;
-  $('author').textContent=ev.author?`작성: ${ev.author}${ev.sync_readonly?' · 반복 일정은 원본 휴대전화에서 수정':allowed?'':' · 조회만 가능'}`:'공개 범위 기본값은 모두에게 보이기입니다.';
+  $('author').textContent=ev.author?`작성: ${ev.author}${ev.sync_readonly?' · 반복 일정은 원본 휴대전화에서 수정':allowed?'':' · 조회만 가능'}`:'';
   {
     $('quickEntry').hidden = !quick;
     $('quickDetail').hidden = !quick;
@@ -339,7 +352,7 @@ $('eventForm').onsubmit=async e=>{
     $('editor').close();
     await load();
     if (d.entries) {
-      const category = d.category === 'work' ? '회사' : '가족';
+      const category = categoryLabels[d.category] || '가족';
       const filter = $('categoryView').value;
       const hidden = filter !== 'all' && filter !== d.category;
       say(category + ' 일정 ' + d.entries.length + '개를 저장했습니다.' +

@@ -491,8 +491,8 @@ public class MainActivity extends Activity {
                   .put("end_day", date.toString())
                   .put("owner", user.getLong("id"))
                   .put("author", user.optString("name"))
-                  .put("category", category.equals("work") ? "work" : "family")
-                  .put("visibility", "shared")
+                  .put("category", category.equals("all") ? "family" : category)
+                  .put("visibility", category.equals("personal") ? "private" : "shared")
               : NativeStore.copy(source);
       LinearLayout panel = form();
       EditText name = field(panel, "제목", item.optString("title"), false);
@@ -513,18 +513,31 @@ public class MainActivity extends Activity {
       leap.setText("윤달");
       leap.setChecked(item.optBoolean("leap"));
       panel.addView(leap);
+      boolean own = item.optLong("owner") == user.optLong("id");
+      String[] categories =
+          own ? new String[] {"family", "work", "personal"} : new String[] {"family", "work"};
       Spinner type =
           choice(
               panel,
               "일정 구분",
-              new String[] {"가족", "회사"},
-              item.optString("category").equals("work") ? 1 : 0);
+              own ? new String[] {"가족", "회사", "개인"} : new String[] {"가족", "회사"},
+              Math.max(0, Arrays.asList(categories).indexOf(item.optString("category"))));
       Spinner visibility =
           choice(
               panel,
               "공개 범위",
               new String[] {"모두에게 보이기", "나에게만 보이기"},
               item.optString("visibility").equals("private") ? 1 : 0);
+      type.setOnItemSelectedListener(
+          new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+              boolean personal = categories[position].equals("personal");
+              if (personal) visibility.setSelection(1);
+              visibility.setEnabled(!personal);
+            }
+
+            public void onNothingSelected(AdapterView<?> parent) {}
+          });
       String[] colors = WidgetEvents.COLOR_IDS;
       Spinner color =
           choice(
@@ -574,10 +587,13 @@ public class MainActivity extends Activity {
                       .put("calendar_type", kind.getSelectedItemPosition() == 1 ? "lunar" : "solar")
                       .put("annual", annual.isChecked())
                       .put("leap", leap.isChecked())
-                      .put("category", type.getSelectedItemPosition() == 1 ? "work" : "family")
+                      .put("category", categories[type.getSelectedItemPosition()])
                       .put(
                           "visibility",
-                          visibility.getSelectedItemPosition() == 1 ? "private" : "shared")
+                          categories[type.getSelectedItemPosition()].equals("personal")
+                                  || visibility.getSelectedItemPosition() == 1
+                              ? "private"
+                              : "shared")
                       .put("color", colors[color.getSelectedItemPosition()])
                       .put("note", note.getText().toString());
                   calendar.validate(item);
@@ -617,7 +633,7 @@ public class MainActivity extends Activity {
   private void settings() {
     JSONObject state = store.view(), user = state.optJSONObject("user");
     LinearLayout panel = form();
-    AlertDialog dialog = dialog("설정 · Android v2.3.0", panel);
+    AlertDialog dialog = dialog("설정 · Android v2.4.0", panel);
     if (user != null) {
       panel.addView(text(user.optString("name") + " 님", 18));
       boolean smsPermission =
@@ -659,12 +675,13 @@ public class MainActivity extends Activity {
                         })
                     .show();
               }));
+      String[] filters = {"all", "family", "work", "personal"};
       Spinner filter =
           choice(
               panel,
               "일정 구분",
-              new String[] {"전체", "가족", "회사"},
-              category.equals("all") ? 0 : category.equals("family") ? 1 : 2);
+              new String[] {"전체", "가족", "회사", "개인"},
+              Math.max(0, Arrays.asList(filters).indexOf(category)));
       Spinner owner = choice(panel, "일정 보기", new String[] {"전체 일정", "내 일정"}, mine ? 1 : 0);
       int team =
           user.optInt("shift_on") == 0
@@ -679,8 +696,7 @@ public class MainActivity extends Activity {
               "적용",
               () -> {
                 try {
-                  category =
-                      new String[] {"all", "family", "work"}[filter.getSelectedItemPosition()];
+                  category = filters[filter.getSelectedItemPosition()];
                   mine = owner.getSelectedItemPosition() == 1;
                   store.preference(
                       new String[] {"A", "B", "none", "none"}[shift.getSelectedItemPosition()],
@@ -798,7 +814,7 @@ public class MainActivity extends Activity {
                 login();
               }));
     CheckBox privateEvents = new CheckBox(this);
-    privateEvents.setText("위젯에 나의 개인 일정 표시");
+    privateEvents.setText("위젯에 내 비공개 가족·회사 일정 표시");
     privateEvents.setChecked(preferences.getBoolean("widget_private", false));
     privateEvents.setOnCheckedChangeListener(
         (b, on) -> {
@@ -886,7 +902,9 @@ public class MainActivity extends Activity {
               text(
                   preferences.getString("sync_label", "")
                       + "\n"
-                      + preferences.getString("sync_status", "").replaceFirst("^\\d{2}:\\d{2}\\s+", "")
+                      + preferences
+                          .getString("sync_status", "")
+                          .replaceFirst("^\\d{2}:\\d{2}\\s+", "")
                       + "\n\n일반 일정은 양방향으로 반영합니다. 충돌은 기본적으로 보류합니다. 반복·음력 보기용 일정은 원본에서 수정하세요.",
                   14))
           .setItems(
@@ -952,7 +970,7 @@ public class MainActivity extends Activity {
                             + " 따라 지연될 수 있습니다.",
                         14));
                 android.widget.CheckBox exportPrivate = new android.widget.CheckBox(this);
-                exportPrivate.setText("새 개인 일정도 휴대전화로 내보내기");
+                exportPrivate.setText("내 비공개 가족·회사 일정도 내보내기");
                 exportPrivate.setChecked(false);
                 details.addView(exportPrivate);
                 details.addView(

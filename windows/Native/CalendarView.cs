@@ -44,6 +44,7 @@ namespace Famical.Windows
             categoryFilter.Items.Add(new ComboBoxItem { Content = "전체보기", Tag = "all" });
             categoryFilter.Items.Add(new ComboBoxItem { Content = "회사일정만", Tag = "work" });
             categoryFilter.Items.Add(new ComboBoxItem { Content = "가족일정만", Tag = "family" });
+            categoryFilter.Items.Add(new ComboBoxItem { Content = "개인일정만", Tag = "personal" });
             categoryFilter.SelectedValue = category;
             System.Windows.Automation.AutomationProperties.SetName(categoryFilter, "일정 구분");
             categoryFilter.SelectionChanged += (_, __) =>
@@ -311,7 +312,7 @@ namespace Famical.Windows
                 MessageBox.Show(source.title + "\n" + source.note, "일정");
                 return;
             }
-            var item = source == null ? new NativeEvent { day = Almanac.Stamp(date), end_day = Almanac.Stamp(date), category = "work", visibility = "private", owner = user.id, author = user.name }
+            var item = source == null ? new NativeEvent { day = Almanac.Stamp(date), end_day = Almanac.Stamp(date), category = category == "personal" ? "personal" : "work", visibility = "private", owner = user.id, author = user.name }
                 : Almanac.Json.Deserialize<NativeEvent>(Almanac.Json.Serialize(source));
             var form = Form();
             form.Children.Add(new TextBlock
@@ -334,8 +335,18 @@ namespace Famical.Windows
             detail.Children.Add(annual);
             var leap = new CheckBox { Content = "윤달", IsChecked = item.leap };
             detail.Children.Add(leap);
-            var type = Choice(detail, "일정 구분", new[] { "가족", "회사" }, item.category == "work" ? 1 : 0);
+            var categories = item.owner == user.id ? new[] { "family", "work", "personal" } : new[] { "family", "work" };
+            var labels = item.owner == user.id ? new[] { "가족", "회사", "개인" } : new[] { "가족", "회사" };
+            var type = Choice(detail, "일정 구분", labels, Math.Max(0, Array.IndexOf(categories, item.category)));
             var visibility = Choice(detail, "공개 범위", new[] { "모두에게 보이기", "나에게만 보이기" }, item.visibility == "private" ? 1 : 0);
+            void UpdateVisibility()
+            {
+                bool personal = categories[type.SelectedIndex] == "personal";
+                if (personal) visibility.SelectedIndex = 1;
+                visibility.IsEnabled = !personal;
+            }
+            type.SelectionChanged += (_, __) => UpdateVisibility();
+            UpdateVisibility();
             var color = Choice(detail, "일정 색상", EventPalette.Labels, Math.Max(0, Array.IndexOf(EventPalette.Ids, item.color)));
             color.ItemsSource = null;
             foreach (string id in EventPalette.Ids) {
@@ -371,8 +382,8 @@ namespace Famical.Windows
                     item.calendar_type = kind.SelectedIndex == 1 ? "lunar" : "solar";
                     item.annual = annual.IsChecked == true;
                     item.leap = leap.IsChecked == true;
-                    item.category = type.SelectedIndex == 1 ? "work" : "family";
-                    item.visibility = visibility.SelectedIndex == 1 ? "private" : "shared";
+                    item.category = categories[type.SelectedIndex];
+                    item.visibility = item.category == "personal" || visibility.SelectedIndex == 1 ? "private" : "shared";
                     item.color = EventPalette.Ids[Math.Max(0, color.SelectedIndex)];
                     var entries = source == null ? titleBox.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries) : new[] { titleBox.Text };
                     var prepared = new List<NativeEvent>();

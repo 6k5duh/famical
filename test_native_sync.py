@@ -104,3 +104,54 @@ class NativeSyncTest(unittest.TestCase):
             self.assertEqual(result.status_code,200)
             self.assertEqual(result.json['event']['color'],entry['id'])
         self.assertEqual(client.post('/api/events',json=self.event(color='#f7efbb'),headers=headers).status_code,400)
+    def test_personal_events_only_visible_to_authenticated_owner(self):
+        owner, headers = self.client(1)
+        member, mh = self.client(2)
+        admin, ah = self.client(0)
+        uid = owner.get('/api/me').json['user']['id']
+        personal = self.event(category='personal', visibility='shared', owner=uid + 1)
+        event = owner.post('/api/native-sync', json=self.wire(personal), headers=headers).json['event']
+        eid = event['id']
+        self.assertEqual((event['owner'], event['visibility'], event['category']), (uid, 'private', 'personal'))
+        route = f'/api/events/{eid}'
+        month = '/api/events?month=2026-11'
+        self.assertIn(eid, [row['id'] for row in owner.get(month).json])
+        for client, h in [(member, mh), (admin, ah)]:
+            self.assertNotIn(eid, [row['id'] for row in client.get(month).json])
+            self.assertNotIn(eid, [row['id'] for row in client.get('/api/native-sync').json['events']])
+            self.assertEqual(client.put(route, json=self.event(), headers=h).status_code, 404)
+            self.assertEqual(client.delete(route, headers=h).status_code, 404)
+            result = client.post('/api/native-sync', json=self.wire(id=eid, revision=event['revision']), headers=h)
+            self.assertEqual(result.json, {'conflict': True, 'current': None})
+        for api in (month, '/api/native-sync'):
+            self.assertEqual(self.app.test_client().get(api).status_code, 401)
+        # An older client omitting category must not publish a still-personal event.
+        self.assertEqual(owner.put(route, json=self.event(visibility='shared'), headers=headers).status_code, 200)
+        updated = next(e for e in owner.get(month).json if e['id'] == eid)
+        self.assertEqual((updated['category'], updated['visibility']), ('personal', 'private'))
+        self.assertEqual(owner.delete(route, headers=headers).status_code, 200)
+
+    def test_converting_shared_to_personal_removes_from_sync_and_external_export(self):
+        owner, headers = self.client(3)
+        admin, ah = self.client(0)
+        event = self.event(title='기존 공유 일정')
+        eid = owner.post('/api/events', json=event, headers=headers).json['ids'][0]
+        route = f'/api/events/{eid}'
+        previous = admin.get('/api/native-sync').json
+        self.assertIn(eid, [e['id'] for e in previous['events']])
+        personal = {**event, 'category': 'personal', 'visibility': 'shared'}
+        self.assertEqual(admin.put(route, json=personal, headers=ah).status_code, 403)
+        token = str(uuid.uuid4())
+        owner.post('/api/calendar-sync/connection', headers=headers, json={'connection': token, 'label': '테스트'})
+        export = '/api/calendar-sync?connection=' + token + '&from=2026-11-01&to=2026-11-30'
+        row = next(e for e in owner.get(export).json['events'] if e['id'] == eid)
+        attach = {'event_id': eid, 'connection': token, 'action': 'attach', 'native_hash': 'a'*64,
+                  'external_key': 'n:123456', 'revision': row['revision']}
+        self.assertEqual(owner.post('/api/calendar-sync/item', json=attach, headers=headers).status_code, 200)
+        self.assertEqual(owner.put(route, json=personal, headers=headers).status_code, 200)
+        snapshot = admin.get('/api/native-sync?version=' + previous['version']).json
+        self.assertNotIn(eid, [e['id'] for e in snapshot['events']])
+        exported = owner.get(export).json
+        self.assertNotIn(eid, [e['id'] for e in exported['events']])
+        self.assertFalse(any(link['event_id'] == eid for link in exported['links']))
+        self.assertEqual(owner.post('/api/calendar-sync/item', json=attach, headers=headers).status_code, 409)

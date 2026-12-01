@@ -80,10 +80,12 @@ CREATE TABLE IF NOT EXISTS calendar_links (
             links=[]
             for row in c.execute('SELECT * FROM calendar_links WHERE owner=? AND connection=?',(session['uid'],conn['connection'])):
                 link=dict(row); event=own.get(row['event_id'])
+                if event and event['category']=='personal': continue
                 link['event']=output(event,row['projection_day']) if event else None
                 links.append(link)
             events=[]
             for event in own.values():
+                if event['category']=='personal': continue
                 seen=set()
                 for year in range(first.year,last.year+1):
                     for start,end in event_spans(event,year):
@@ -106,6 +108,10 @@ CREATE TABLE IF NOT EXISTS calendar_links (
                            (session['uid'],conn['connection'],key)).fetchone()
             event=c.execute('SELECT * FROM events WHERE id=? AND owner=?',
                             ((link['event_id'] if link else d.get('event_id')),session['uid'])).fetchone()
+            if event and event['category']=='personal':
+                # An existing device copy can be rediscovered as an import. Leave it detached.
+                if action=='import' and link: return jsonify(ok=True,event=None)
+                abort(409)
             if action in ('import','attach','rebind') and link:
                 # Idempotent create/attach: return current state without overwriting it.
                 return jsonify(ok=True,event=output(event,link['projection_day']) if event else None)

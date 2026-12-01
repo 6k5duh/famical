@@ -1,8 +1,10 @@
 # 달력 다운로드
 
-[Android v2.3.0 APK 다운로드](famical-android-2.3.0.apk) · [Android 설치 안내](../android/README.md)
+[Android v2.4.0 APK 다운로드](famical-android-2.4.0.apk) · [Android 설치 안내](../android/README.md)
 
-[Windows v2.0.11 x64 ZIP 다운로드](famical-windows-2.0.11-x64.zip) · [Windows 설치 안내](../windows/README.md)
+[Windows v2.1.0 x64 ZIP 다운로드](famical-windows-2.1.0-x64.zip) · [Windows 설치 안내](../windows/README.md)
+
+NAS v2.1.0으로 업데이트하면 웹·Windows·Android에서 **개인** 일정을 등록하고 작성한 계정으로만 조회할 수 있습니다. Windows에서는 오늘 버튼 옆 필터에서 **개인일정만**을 선택합니다.
 
 Android v2.1.2은 좌우 월 이동 슬라이드와 달력 접기·펼치기의 부드러운 높이 전환을 제공합니다. 접힌 달력 아래에는 선택한 날짜의 일정 3줄을 표시하며 추가 일정은 목록을 스크롤해 확인합니다. 달력을 아래로 밀면 다시 펼칩니다.
 
