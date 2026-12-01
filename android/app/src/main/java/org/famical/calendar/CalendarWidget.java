@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.concurrent.Executors;
 
 public class CalendarWidget extends AppWidgetProvider {
+    static final String PREVIOUS="org.famical.calendar.WIDGET_PREVIOUS", NEXT="org.famical.calendar.WIDGET_NEXT";
     static final String REFRESH="org.famical.calendar.WIDGET_REFRESH";
     private static final java.util.concurrent.ExecutorService WORK=Executors.newSingleThreadExecutor();
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
@@ -28,8 +29,32 @@ public class CalendarWidget extends AppWidgetProvider {
         renderOne(context,manager,id,options,context.getSharedPreferences("famical",Context.MODE_PRIVATE).getString("widget_status","갱신해 주세요"));
     }
     @Override public void onReceive(Context context,Intent intent) {
+        if (PREVIOUS.equals(intent.getAction()) || NEXT.equals(intent.getAction())) {
+            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID || manager.getAppWidgetInfo(id) == null) return;
+            SharedPreferences prefs = context.getSharedPreferences("famical", Context.MODE_PRIVATE);
+            YearMonth current = YearMonth.now();
+            YearMonth target = displayedMonth(prefs, id, current).plusMonths(NEXT.equals(intent.getAction()) ? 1 : -1);
+            if (target.getYear() < 1900 || target.getYear() > 2099) return;
+            SharedPreferences.Editor edit = prefs.edit();
+            if (target.equals(current)) edit.remove("widget_display_" + id);
+            else edit.putString("widget_display_" + id, target.toString());
+            edit.apply();
+            renderOne(context, manager, id, manager.getAppWidgetOptions(id), "");
+            return;
+        }
         if(REFRESH.equals(intent.getAction())) refresh(context,goAsync());
         else super.onReceive(context,intent);
+    }
+    private static YearMonth displayedMonth(SharedPreferences prefs, int id, YearMonth current) {
+        String saved = prefs.getString("widget_display_" + id, null);
+        return saved == null ? current : YearMonth.parse(saved);
+    }
+    @Override public void onDeleted(Context context, int[] ids) {
+        SharedPreferences.Editor edit = context.getSharedPreferences("famical", Context.MODE_PRIVATE).edit();
+        for (int id : ids) edit.remove("widget_display_" + id);
+        edit.apply();
     }
     public static void refreshAll(Context context) {
         Context app=context.getApplicationContext();
@@ -107,22 +132,34 @@ public class CalendarWidget extends AppWidgetProvider {
         for(int id:ids) renderOne(context,manager,id,manager.getAppWidgetOptions(id),status);
     }
     private static void renderOne(Context context,AppWidgetManager manager,int id,android.os.Bundle options,String status) {
+        LocalDate today = LocalDate.now();
+        SharedPreferences prefs = context.getSharedPreferences("famical", Context.MODE_PRIVATE);
+        YearMonth month = displayedMonth(prefs, id, YearMonth.from(today));
+        String markers = "[]";
+        if (month.toString().equals(prefs.getString("widget_month", ""))) {
+            markers = prefs.getString("widget_month_events", "[]");
+        } else {
+            try {
+                NativeStore store = NativeStore.get(context);
+                if (store.view().optJSONObject("user") != null) markers = store.widgetSnapshot(month.atDay(1)).monthEvents;
+            } catch (org.json.JSONException ignored) { }
+        }
         RemoteViews views;
         if(android.os.Build.VERSION.SDK_INT>=31) {
             java.util.ArrayList<android.util.SizeF> sizes=options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             java.util.Map<android.util.SizeF,RemoteViews> variants=new java.util.LinkedHashMap<>();
             if(sizes!=null) for(android.util.SizeF size:sizes) {
                 if(size.getWidth()>0 && size.getHeight()>0 && variants.size()<8)
-                    variants.put(size,WidgetRenderer.create(context,size.getWidth(),size.getHeight(),LocalDate.now(),status));
+                    variants.put(size,WidgetRenderer.create(context,size.getWidth(),size.getHeight(),today,month,id,markers));
             }
-            views=variants.isEmpty()?fallbackView(context,options,status):new RemoteViews(variants);
-        } else views=fallbackView(context,options,status);
+            views=variants.isEmpty()?fallbackView(context,options,today,month,id,markers):new RemoteViews(variants);
+        } else views=fallbackView(context,options,today,month,id,markers);
         manager.updateAppWidget(id,views);
     }
-    private static RemoteViews fallbackView(Context context,android.os.Bundle options,String status) {
+    private static RemoteViews fallbackView(Context context,android.os.Bundle options,LocalDate today,YearMonth month,int id,String markers) {
         boolean landscape=context.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int width=options.getInt(landscape?AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH:AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,280);
         int height=options.getInt(landscape?AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT:AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,320);
-        return WidgetRenderer.create(context,width,height,LocalDate.now(),status);
+        return WidgetRenderer.create(context,width,height,today,month,id,markers);
     }
 }

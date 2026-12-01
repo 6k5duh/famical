@@ -453,30 +453,33 @@ class NativeStore extends SQLiteOpenHelper {
     notifyChanged();
   }
 
+  WidgetEvents.Snapshot widgetSnapshot(java.time.LocalDate today) throws JSONException {
+    java.time.YearMonth month = java.time.YearMonth.from(today);
+    JSONArray projected = new JSONArray();
+    for (JSONObject event : items().values())
+      for (java.time.LocalDate[] span : NativeCalendar.get(context).spans(event, today.getYear())) {
+        java.time.LocalDate start = span[0].isBefore(month.atDay(1)) ? month.atDay(1) : span[0],
+            end = span[1].isAfter(month.atEndOfMonth()) ? month.atEndOfMonth() : span[1];
+        for (java.time.LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
+          if (event.optString("category").equals("work")
+              && !span[0].equals(span[1])
+              && !NativeCalendar.weekday(day)) continue;
+          JSONObject copy =
+              NativeStore.copy(event).put("day", day.toString()).put("end_day", day.toString());
+          projected.put(copy);
+        }
+      }
+    return WidgetEvents.parse(
+        projected.toString(), today, prefs.getBoolean("widget_private", false));
+  }
+
   void updateWidget() {
     try {
       JSONObject user = view().optJSONObject("user");
       if (user == null) return;
       java.time.LocalDate today = java.time.LocalDate.now();
       java.time.YearMonth month = java.time.YearMonth.from(today);
-      JSONArray projected = new JSONArray();
-      for (JSONObject event : items().values())
-        for (java.time.LocalDate[] span :
-            NativeCalendar.get(context).spans(event, today.getYear())) {
-          java.time.LocalDate start = span[0].isBefore(month.atDay(1)) ? month.atDay(1) : span[0],
-              end = span[1].isAfter(month.atEndOfMonth()) ? month.atEndOfMonth() : span[1];
-          for (java.time.LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
-            if (event.optString("category").equals("work")
-                && !span[0].equals(span[1])
-                && !NativeCalendar.weekday(day)) continue;
-            JSONObject copy =
-                NativeStore.copy(event).put("day", day.toString()).put("end_day", day.toString());
-            projected.put(copy);
-          }
-        }
-      WidgetEvents.Snapshot snapshot =
-          WidgetEvents.parse(
-              projected.toString(), today, prefs.getBoolean("widget_private", false));
+      WidgetEvents.Snapshot snapshot = widgetSnapshot(today);
       AccountPreferences.store(prefs, user);
       prefs
           .edit()

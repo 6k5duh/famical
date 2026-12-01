@@ -27,7 +27,7 @@ public class WidgetRendererTest {
             .putString("widget_month",java.time.YearMonth.from(date).toString())
             .putString("widget_month_events","[{\"day\":\"2026-11-17\",\"end_day\":\"2026-11-20\",\"color\":\"blue\"},{\"day\":\"2026-11-18\",\"end_day\":\"2026-11-18\",\"color\":\"rose\"},{\"day\":\"2026-11-19\",\"end_day\":\"2026-11-19\",\"color\":\"violet\",\"visibility\":\"private\"},{\"day\":\"2026-11-24\",\"end_day\":\"2026-11-26\",\"color\":\"sage\"}]").apply();
         FrameLayout parent=new FrameLayout(c);
-        View view=WidgetRenderer.create(c,width,height,date,"21:22 갱신").apply(c,parent);
+        View view=WidgetRenderer.create(c,width,height,date,java.time.YearMonth.from(date),17,c.getSharedPreferences("famical",0).getString("widget_month_events","[]")).apply(c,parent);
         int w=Math.round(width*c.getResources().getDisplayMetrics().density),h=Math.round(height*c.getResources().getDisplayMetrics().density);
         view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
         view.layout(0,0,w,h);return view;
@@ -39,7 +39,7 @@ public class WidgetRendererTest {
             TextView title=view.findViewById(R.id.widget_title);
             assertEquals((width>=400?26:21)*context.getResources().getDisplayMetrics().scaledDensity,title.getTextSize(),0.1f);
             assertEquals(2,title.getMaxLines());
-            assertEquals("2026년 11월 27일 금요일",title.getText().toString());
+            assertEquals(width < 360 ? "2026년 11월 27일 (금)" : "2026년 11월 27일 금요일",title.getText().toString());
             for(int line=0;line<title.getLineCount();line++)assertEquals(0,title.getLayout().getEllipsisCount(line));
             TextView status=view.findViewById(R.id.widget_status);
             assertEquals("",status.getText().toString());
@@ -72,7 +72,7 @@ public class WidgetRendererTest {
     }
     @Test public void largeCalendarFillsWidgetInsteadOfLeavingBlankSpace() {
         Context c=RuntimeEnvironment.getApplication();
-        assertNotEquals("A new layout ID must force launcher reinflation after the APK update",R.layout.calendar_widget_grid,WidgetRenderer.create(c,300,480,LocalDate.of(2026,11,17),"갱신").getLayoutId());
+        assertNotEquals("A new layout ID must force launcher reinflation after the APK update",R.layout.calendar_widget_grid,WidgetRenderer.create(c,300,480,LocalDate.of(2026,11,17),java.time.YearMonth.of(2026,11),17,"[]").getLayoutId());
         View view=render(300,480,LocalDate.of(2026,11,17));
         View month=view.findViewById(R.id.widget_month);
         assertTrue("Calendar must fill most of the widget",month.getHeight()>view.getHeight()*0.55f);

@@ -33,10 +33,41 @@ public class WidgetNavigationTest {
   private Intent tap(LocalDate month, int cell) {
     Context context = RuntimeEnvironment.getApplication();
     View widget =
-        WidgetRenderer.create(context, 300, 480, month, "갱신")
+        WidgetRenderer.create(context, 300, 480, month, YearMonth.from(month), 17, "[]")
             .apply(context, new FrameLayout(context));
     assertTrue(widget.findViewById(cell).performClick());
     return Shadows.shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity();
+  }
+
+  @Test
+  public void arrowsTargetTheirWidgetAndJanuaryCellsOpenTheNewYear() {
+    Context context = RuntimeEnvironment.getApplication();
+    LocalDate today = LocalDate.of(2026, 12, 1);
+    YearMonth january = YearMonth.of(2027, 1);
+    View widget =
+        WidgetRenderer.create(context, 300, 480, today, january, 83, "[]")
+            .apply(context, new FrameLayout(context));
+    android.widget.TextView title = widget.findViewById(R.id.widget_title);
+    assertEquals("2027년 1월", title.getText().toString());
+    assertEquals(android.view.Gravity.CENTER, title.getGravity());
+    assertEquals(View.GONE, widget.findViewById(R.id.widget_events).getVisibility());
+    for (int button : new int[] {R.id.widget_previous, R.id.widget_next}) {
+      assertTrue(widget.findViewById(button).performClick());
+      var broadcasts = Shadows.shadowOf(RuntimeEnvironment.getApplication()).getBroadcastIntents();
+      Intent intent = broadcasts.get(broadcasts.size() - 1);
+      assertEquals(
+          button == R.id.widget_previous ? CalendarWidget.PREVIOUS : CalendarWidget.NEXT,
+          intent.getAction());
+      assertEquals(
+          83, intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, -1));
+    }
+    assertTrue(widget.findViewById(R.id.cell_5).performClick());
+    assertEquals(
+        "2027-01-01",
+        Shadows.shadowOf(RuntimeEnvironment.getApplication())
+            .getNextStartedActivity()
+            .getData()
+            .getLastPathSegment());
   }
 
   private Object field(MainActivity activity, String name) throws Exception {

@@ -1,6 +1,6 @@
 {
-  "version_name": "2.2.5",
-  "version_code": 17,
+  "version_name": "2.3.0",
+  "version_code": 18,
   "application_id": "org.famical.calendar",
   "min_sdk": 26,
   "target_sdk": 35,
@@ -13,16 +13,16 @@
   "app_foreground_sync_seconds": 60,
   "widget_refresh_request_minutes": 60,
   "signing": "Same development certificate as v1.2.1, optimized release build, debugging disabled",
-  "apk_bytes": 100366,
-  "apk_sha256": "ae742d640188b13fa5521b14826f5fa8035ce5fdf54215c85e38f0dac2a813cd",
+  "apk_bytes": 101486,
+  "apk_sha256": "ca2084974371ec3b7a565f6b141118ae8743ff3e92f05b880e0802cbdda032a0",
   "unit_tests": {
-    "tests": 62,
+    "tests": 63,
     "failures": 0,
     "errors": 0
   },
   "lint": {
-    "errors": 0,
-    "warnings": 53
+    "warnings": 55,
+    "errors": 0
   },
   "windows": {
     "version": "2.0.10",
@@ -134,7 +134,10 @@
       260,
       300,
       480
-    ]
+    ],
+    "centered_date": true,
+    "previous_next_month": true,
+    "per_widget_month": true
   },
   "saturday_color": {
     "holiday_priority": "public and company holidays stay red",
