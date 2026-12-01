@@ -16,7 +16,7 @@ namespace Famical.Windows
         private readonly TextBlock title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 17 };
         private readonly TextBlock status = new TextBlock { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
         private DateTime month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        private string category = "all";
+        private string category = "work";
         private bool mine;
         private readonly DispatcherTimer resizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         internal CalendarView(NativeStore store)
@@ -28,11 +28,33 @@ namespace Famical.Windows
             actions.Children.Add(Button("설정", Settings));
             SetDock(actions, Dock.Right);
             bar.Children.Add(actions);
-            var navigation = new StackPanel { Orientation = Orientation.Horizontal };
+            var navigation = new WrapPanel { Orientation = Orientation.Horizontal };
             navigation.Children.Add(Button("‹", () => { month = month.AddMonths(-1); Render(); }));
             navigation.Children.Add(title);
             navigation.Children.Add(Button("›", () => { month = month.AddMonths(1); Render(); }));
             navigation.Children.Add(Button("오늘", () => { month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); Render(); }));
+            var categoryFilter = new ComboBox
+            {
+                Margin = new Thickness(2),
+                Padding = new Thickness(4, 2, 4, 2),
+                VerticalAlignment = VerticalAlignment.Center,
+                SelectedValuePath = "Tag",
+                ToolTip = "일정 구분"
+            };
+            categoryFilter.Items.Add(new ComboBoxItem { Content = "전체보기", Tag = "all" });
+            categoryFilter.Items.Add(new ComboBoxItem { Content = "회사일정만", Tag = "work" });
+            categoryFilter.Items.Add(new ComboBoxItem { Content = "가족일정만", Tag = "family" });
+            categoryFilter.SelectedValue = category;
+            System.Windows.Automation.AutomationProperties.SetName(categoryFilter, "일정 구분");
+            categoryFilter.SelectionChanged += (_, __) =>
+            {
+                if (categoryFilter.SelectedValue is string selected)
+                {
+                    category = selected;
+                    Render();
+                }
+            };
+            navigation.Children.Add(categoryFilter);
             bar.Children.Add(navigation);
             SetDock(bar, Dock.Top);
             Children.Add(bar);
@@ -389,10 +411,9 @@ namespace Famical.Windows
             }
             var form = Form();
             var dialog = Dialog("설정 · " + view.user.name, form);
-            var filter = Choice(form, "일정 구분", new[] { "전체", "가족", "회사" }, category == "all" ? 0 : category == "family" ? 1 : 2);
             var owner = Choice(form, "일정 보기", new[] { "전체 일정", "내 일정" }, mine ? 1 : 0);
             var shift = Choice(form, "교대조", new[] { "A조", "B조", "해당 없음 (주간)", "교대 표시 끄기" }, view.user.shift_on == 0 ? 3 : view.user.shift_team == "B" ? 1 : view.user.shift_team == "none" ? 2 : 0);
-            form.Children.Add(Button("적용", () => { category = new[] { "all", "family", "work" }[filter.SelectedIndex]; mine = owner.SelectedIndex == 1; store.Preference(new[] { "A", "B", "none", "none" }[shift.SelectedIndex], shift.SelectedIndex != 3); dialog.Close(); _ = store.Sync(); }));
+            form.Children.Add(Button("적용", () => { mine = owner.SelectedIndex == 1; store.Preference(new[] { "A", "B", "none", "none" }[shift.SelectedIndex], shift.SelectedIndex != 3); dialog.Close(); _ = store.Sync(); }));
             form.Children.Add(Button("지금 동기화", () => { _ = store.Sync(); dialog.Close(); }));
             form.Children.Add(Button("같은 계정으로 재로그인", () => { dialog.Close(); Login(); }));
             foreach (var pending in view.pending.Where(p => p.conflict || p.error != ""))

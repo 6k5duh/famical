@@ -25,11 +25,11 @@
     "errors": 0
   },
   "windows": {
-    "version": "2.0.10",
+    "version": "2.0.11",
     "native_ui": "WPF",
     "local_store": "atomic JSON encrypted with Windows DPAPI",
-    "zip_bytes": 58738,
-    "zip_sha256": "354df5bb8929970a2f5221c04b5f7893a2071a18eff8b6681cd55090711159d9",
+    "zip_bytes": 58972,
+    "zip_sha256": "9cf4012d54baf1f1282f7fce0df3cc020e2570d33658f70b3b939be18b368b7f",
     "build_warnings": 0,
     "blank_date_double_click_quick_add": true,
     "quick_add_escape_cancels": true,

@@ -2,7 +2,7 @@
 
 [Android v2.3.0 APK 다운로드](famical-android-2.3.0.apk) · [Android 설치 안내](../android/README.md)
 
-[Windows v2.0.10 x64 ZIP 다운로드](famical-windows-2.0.10-x64.zip) · [Windows 설치 안내](../windows/README.md)
+[Windows v2.0.11 x64 ZIP 다운로드](famical-windows-2.0.11-x64.zip) · [Windows 설치 안내](../windows/README.md)
 
 Android v2.1.2은 좌우 월 이동 슬라이드와 달력 접기·펼치기의 부드러운 높이 전환을 제공합니다. 접힌 달력 아래에는 선택한 날짜의 일정 3줄을 표시하며 추가 일정은 목록을 스크롤해 확인합니다. 달력을 아래로 밀면 다시 펼칩니다.
 
