@@ -1,8 +1,10 @@
 # 달력 다운로드
 
-[Android v2.5.1 APK 다운로드](famical-android-2.5.1.apk) · [Android 설치 안내](../android/README.md)
+[Android v2.5.2 APK 다운로드](famical-android-2.5.2.apk) · [Android 설치 안내](../android/README.md)
 
 [Windows v2.1.0 x64 ZIP 다운로드](famical-windows-2.1.0-x64.zip) · [Windows 설치 안내](../windows/README.md)
+
+Android v2.5.2는 홈 화면 달력 아이콘의 모서리와 날짜 칸을 둥글게 다듬었습니다. 테마 아이콘을 사용하는 경우에도 둥근 달력 모양이 표시됩니다.
 
 Android v2.5.1에서는 상단 연월을 누르면 오늘 날짜로 돌아갑니다.
 

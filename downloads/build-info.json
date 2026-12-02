@@ -1,6 +1,6 @@
 {
-  "version_name": "2.5.1",
-  "version_code": 21,
+  "version_name": "2.5.2",
+  "version_code": 22,
   "application_id": "org.famical.calendar",
   "min_sdk": 26,
   "target_sdk": 35,
@@ -13,8 +13,8 @@
   "app_foreground_sync_seconds": 60,
   "widget_refresh_request_minutes": 60,
   "signing": "Same development certificate as v1.2.1, optimized release build, debugging disabled",
-  "apk_bytes": 102814,
-  "apk_sha256": "4588339649d4a1ff772a355b8105ab5ee117a143ee6f27132d339b70a64cc90e",
+  "apk_bytes": 103626,
+  "apk_sha256": "6d9a4ec9115c0ed1ec1525b8924e3f05d47507f85a3627f1ad61b443af419f63",
   "unit_tests": {
     "tests": 67,
     "errors": 0,

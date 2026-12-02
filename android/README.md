@@ -1,6 +1,6 @@
-# 달력 for Android v2.5.1
+# 달력 for Android v2.5.2
 
-[최신 APK 다운로드](../downloads/famical-android-2.5.1.apk)
+[최신 APK 다운로드](../downloads/famical-android-2.5.2.apk)
 
 1. NAS 버전이 v2.1.0 이상이면 2단계부터 진행합니다. 이전 버전은 NAS 소스를 업데이트하고 Container Manager에서 다시 빌드합니다. 기존 계정·일정 데이터 볼륨과 설정 파일은 유지합니다.
 2. APK를 내려받아 기존 앱 위에 업데이트 설치합니다. Android 8.0 이상이 필요합니다.
