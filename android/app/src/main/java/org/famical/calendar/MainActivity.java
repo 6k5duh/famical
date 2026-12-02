@@ -44,6 +44,13 @@ public class MainActivity extends Activity {
     render();
   }
 
+  private void goToToday() {
+    grid.finishMonthAnimation();
+    selectedDate = LocalDate.now();
+    month = YearMonth.from(selectedDate);
+    render();
+  }
+
   private void setCollapsed(boolean value) {
     if (collapsed == value || store.view().optJSONObject("user") == null) return;
     grid.finishMonthAnimation();
@@ -284,7 +291,7 @@ public class MainActivity extends Activity {
     agendaPanel.addView(agendaList, new LinearLayout.LayoutParams(-1, dp(168)));
     root.addView(agendaPanel, new LinearLayout.LayoutParams(-1, -2));
     agendaPanel.setVisibility(View.GONE);
-    title.setOnClickListener(v -> setCollapsed(!collapsed));
+    title.setOnClickListener(v -> goToToday());
     status = text("", 11);
     status.setPadding(dp(8), dp(4), dp(8), dp(4));
     status.setOnClickListener(v -> store.sync());
@@ -375,7 +382,7 @@ public class MainActivity extends Activity {
     categoryButton.setContentDescription("일정 필터, " + label);
     categoryButton.setEnabled(user != null);
     title.setText(month.getYear() + "년 " + month.getMonthValue() + "월");
-    title.setContentDescription(title.getText() + ", 일정 목록 펼치기 또는 접기");
+    title.setContentDescription(title.getText() + ", 오늘 날짜로 이동");
     int count = NativeStore.array(state, "pending").length();
     status.setText(store.status + (count > 0 ? " · 미전송 " + count + "건" : ""));
     boolean normalSync =
@@ -696,7 +703,7 @@ public class MainActivity extends Activity {
   private void settings() {
     JSONObject state = store.view(), user = state.optJSONObject("user");
     LinearLayout panel = form();
-    AlertDialog dialog = dialog("설정 · Android v2.5.0", panel);
+    AlertDialog dialog = dialog("설정 · Android v2.5.1", panel);
     if (user != null) {
       panel.addView(text(user.optString("name") + " 님", 18));
       boolean smsPermission =
@@ -766,10 +773,8 @@ public class MainActivity extends Activity {
           action(
               "오늘",
               () -> {
-                month = YearMonth.now();
-                selectedDate = LocalDate.now();
                 dialog.dismiss();
-                render();
+                goToToday();
               }));
       panel.addView(
           action(

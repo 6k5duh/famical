@@ -109,6 +109,31 @@ public class WidgetNavigationTest {
   }
 
   @Test
+  public void monthTitleReturnsToTodayAndKeepsAgendaModeAndFilter() throws Exception {
+    LocalDate today = LocalDate.now();
+    for (boolean open : new boolean[] {false, true}) {
+      LocalDate other =
+          open ? today.minusYears(1) : today.withDayOfMonth(today.getDayOfMonth() == 1 ? 2 : 1);
+      Bundle state = new Bundle();
+      state.putString("calendarMonth", YearMonth.from(other).toString());
+      state.putString("selectedDate", other.toString());
+      state.putString("category", "work");
+      state.putBoolean("collapsed", open);
+      try (var controller = Robolectric.buildActivity(MainActivity.class).create(state)) {
+        MainActivity activity = controller.get();
+        assertTrue(((View) field(activity, "title")).performClick());
+        assertEquals(today, field(activity, "selectedDate"));
+        assertEquals(YearMonth.from(today), field(activity, "month"));
+        assertEquals("work", field(activity, "category"));
+        assertEquals(open, field(activity, "collapsed"));
+        View agenda = (View) field(activity, "agendaPanel");
+        assertEquals(open ? View.VISIBLE : View.GONE, agenda.getVisibility());
+        if (open) selected(activity, today.toString());
+      }
+    }
+  }
+
+  @Test
   public void invalidDatesDoNotChangeSelectionAndSavedStateWinsOnRecreation() throws Exception {
     Intent intent = tap(LocalDate.of(2026, 11, 24), R.id.cell_23);
     var controller = Robolectric.buildActivity(MainActivity.class, intent).create();
