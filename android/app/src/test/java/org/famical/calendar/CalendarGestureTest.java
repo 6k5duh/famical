@@ -125,6 +125,83 @@ public class CalendarGestureTest {
   }
 
   @Test
+  public void monthTitleStaysCenteredWhenHeaderWrapsAndUnwraps() throws Exception {
+    try (var controller = Robolectric.buildActivity(MainActivity.class).create()) {
+      MainActivity activity = controller.get();
+      LinearLayout root = (LinearLayout) field(activity, "root");
+      TextView title = (TextView) field(activity, "title");
+      Button filter = (Button) field(activity, "categoryButton");
+      View months = (View) title.getParent();
+      for (int width : new int[] {600, 260, 600}) {
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(Math.round(width * density), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(Math.round(600 * density), View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, root.getMeasuredWidth(), root.getMeasuredHeight());
+        int center = months.getLeft() + title.getLeft() + title.getWidth() / 2;
+        assertEquals(root.getWidth() / 2, center, 1.0);
+        assertEquals(0, filter.getLeft());
+        if (width == 260) assertTrue(filter.getTop() >= months.getBottom());
+        else {
+          assertEquals(months.getTop(), filter.getTop());
+          assertTrue(filter.getRight() <= months.getLeft());
+        }
+      }
+    }
+  }
+
+  @Test
+  public void menuFiltersMonthAndOpenDateAgendaImmediately() throws Exception {
+    NativeStore store = NativeStore.get(RuntimeEnvironment.getApplication());
+    var stateField = NativeStore.class.getDeclaredField("state");
+    stateField.setAccessible(true);
+    Object oldState = stateField.get(store);
+    LocalDate day = LocalDate.now();
+    JSONArray events = new JSONArray();
+    for (String category : new String[] {"work", "family", "personal"}) {
+      events.put(
+          new JSONObject()
+              .put("id", events.length() + 1)
+              .put("owner", 1)
+              .put("title", category)
+              .put("category", category)
+              .put("visibility", category.equals("personal") ? "private" : "shared")
+              .put("day", day.toString())
+              .put("end_day", day.toString()));
+    }
+    stateField.set(store, new JSONObject().put("user", user).put("events", events));
+    Intent intent =
+        new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("famical://calendar/" + day));
+    try (var controller =
+        Robolectric.buildActivity(MainActivity.class, intent).create().start().visible()) {
+      MainActivity activity = controller.get();
+      Button filter = (Button) field(activity, "categoryButton");
+      NativeMonthView grid = (NativeMonthView) field(activity, "grid");
+      ListView list = (ListView) field(activity, "agendaList");
+      String[] labels = {"모든 일정", "회사 일정", "가족 일정", "개인 일정"};
+      int previous = 0;
+      for (int next : new int[] {1, 2, 3, 0}) {
+        filter.performClick();
+        PopupMenu popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
+        assertTrue(popup.getMenu().getItem(previous).isChecked());
+        MenuItem item = popup.getMenu().getItem(next);
+        assertEquals(labels[next], item.getTitle());
+        assertTrue(popup.getMenu().performIdentifierAction(item.getItemId(), 0));
+        popup.dismiss();
+        assertTrue(filter.getText().toString().contains(labels[next]));
+        assertEquals(next == 0 ? 3 : 1, grid.entries(day).size());
+        assertEquals(grid.entries(day).size(), list.getAdapter().getCount());
+        if (next > 0)
+          assertEquals(
+              events.getJSONObject(next - 1).getString("category"),
+              grid.entries(day).get(0).event.getString("category"));
+        previous = next;
+      }
+    } finally {
+      stateField.set(store, oldState);
+    }
+  }
+
+  @Test
   public void collapsedAgendaHasThreeRowsAndUpdatesOnMonthSwipe() throws Exception {
     Context context = RuntimeEnvironment.getApplication();
     context

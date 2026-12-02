@@ -1,8 +1,10 @@
 # 달력 다운로드
 
-[Android v2.4.0 APK 다운로드](famical-android-2.4.0.apk) · [Android 설치 안내](../android/README.md)
+[Android v2.5.0 APK 다운로드](famical-android-2.5.0.apk) · [Android 설치 안내](../android/README.md)
 
 [Windows v2.1.0 x64 ZIP 다운로드](famical-windows-2.1.0-x64.zip) · [Windows 설치 안내](../windows/README.md)
+
+Android v2.5.0은 메인 화면의 연월을 가운데 정렬합니다. 왼쪽 일정 필터에서 모든 일정·회사 일정·가족 일정·개인 일정을 선택하면 달력과 날짜별 목록이 함께 바뀝니다.
 
 NAS v2.1.0으로 업데이트하면 웹·Windows·Android에서 **개인** 일정을 등록하고 작성한 계정으로만 조회할 수 있습니다. Windows에서는 오늘 버튼 옆 필터에서 **개인일정만**을 선택합니다.
 

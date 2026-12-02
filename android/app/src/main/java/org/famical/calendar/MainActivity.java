@@ -22,7 +22,10 @@ public class MainActivity extends Activity {
   private TextView title, status;
   private LinearLayout root;
   private YearMonth month = YearMonth.now();
+  private static final String[] CATEGORY_IDS = {"all", "work", "family", "personal"};
+  private static final String[] CATEGORY_LABELS = {"모든 일정", "회사 일정", "가족 일정", "개인 일정"};
   private String category = "all";
+  private Button categoryButton;
   private boolean mine;
   private boolean collapsed;
   private ValueAnimator collapseAnimator;
@@ -261,25 +264,7 @@ public class MainActivity extends Activity {
                 insets.getSystemWindowInsetBottom());
           return insets;
         });
-    LinearLayout bar = new LinearLayout(this);
-    bar.setGravity(Gravity.CENTER_VERTICAL);
-    bar.addView(
-        action(
-            "‹",
-            () -> {
-              moveMonth(-1);
-            }));
-    title = text("", 17);
-    bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-    bar.addView(
-        action(
-            "›",
-            () -> {
-              moveMonth(1);
-            }));
-    bar.addView(action("+", () -> edit(null, null, LocalDate.now())));
-    bar.addView(action("⚙", this::settings));
-    root.addView(bar);
+    root.addView(calendarHeader(), new LinearLayout.LayoutParams(-1, -2));
     grid = new NativeMonthView(this, calendar);
     grid.gestures(this::moveMonth, this::setCollapsed);
     root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -299,7 +284,6 @@ public class MainActivity extends Activity {
     agendaPanel.addView(agendaList, new LinearLayout.LayoutParams(-1, dp(168)));
     root.addView(agendaPanel, new LinearLayout.LayoutParams(-1, -2));
     agendaPanel.setVisibility(View.GONE);
-    title.setContentDescription("월 제목. 누르면 일정 목록을 펼치거나 접습니다.");
     title.setOnClickListener(v -> setCollapsed(!collapsed));
     status = text("", 11);
     status.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -309,10 +293,89 @@ public class MainActivity extends Activity {
     root.requestApplyInsets();
   }
 
+  private View calendarHeader() {
+    categoryButton = action("", this::showCategoryMenu);
+    LinearLayout months = new LinearLayout(this);
+    months.setGravity(Gravity.CENTER);
+    Button previous = action("‹", () -> moveMonth(-1));
+    previous.setContentDescription("이전 달");
+    Button next = action("›", () -> moveMonth(1));
+    next.setContentDescription("다음 달");
+    title = text("", 20);
+    title.setGravity(Gravity.CENTER);
+    title.setMinHeight(dp(48));
+    months.addView(previous, new LinearLayout.LayoutParams(dp(48), -2));
+    months.addView(title);
+    months.addView(next, new LinearLayout.LayoutParams(dp(48), -2));
+
+    LinearLayout actions = new LinearLayout(this);
+    Button add = action("+", () -> edit(null, null, LocalDate.now()));
+    add.setContentDescription("일정 추가");
+    Button settings = action("⚙", this::settings);
+    settings.setContentDescription("설정");
+    actions.addView(add, new LinearLayout.LayoutParams(dp(48), -2));
+    actions.addView(settings, new LinearLayout.LayoutParams(dp(48), -2));
+
+    FrameLayout header =
+        new FrameLayout(this) {
+          private boolean stacked;
+
+          @Override
+          protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            int sideWidth = Math.max(categoryButton.getMeasuredWidth(), actions.getMeasuredWidth());
+            stacked = months.getMeasuredWidth() + 2 * sideWidth > getMeasuredWidth();
+            if (stacked) {
+              int height =
+                  months.getMeasuredHeight()
+                      + Math.max(categoryButton.getMeasuredHeight(), actions.getMeasuredHeight());
+              setMeasuredDimension(getMeasuredWidth(), resolveSize(height, heightSpec));
+            }
+          }
+
+          @Override
+          protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            if (stacked) {
+              categoryButton.offsetTopAndBottom(months.getMeasuredHeight());
+              actions.offsetTopAndBottom(months.getMeasuredHeight());
+            }
+          }
+        };
+    header.addView(
+        categoryButton, new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.TOP));
+    header.addView(
+        months, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
+    header.addView(actions, new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.TOP));
+    return header;
+  }
+
+  private void showCategoryMenu() {
+    PopupMenu popup = new PopupMenu(this, categoryButton);
+    Menu menu = popup.getMenu();
+    for (int i = 0; i < CATEGORY_IDS.length; i++) {
+      menu.add(Menu.NONE, i, i, CATEGORY_LABELS[i]);
+    }
+    menu.setGroupCheckable(Menu.NONE, true, true);
+    menu.getItem(Arrays.asList(CATEGORY_IDS).indexOf(category)).setChecked(true);
+    popup.setOnMenuItemClickListener(
+        item -> {
+          category = CATEGORY_IDS[item.getItemId()];
+          render();
+          return true;
+        });
+    popup.show();
+  }
+
   private void render() {
     if (isDestroyed()) return;
     JSONObject state = store.view(), user = state.optJSONObject("user");
+    String label = CATEGORY_LABELS[Arrays.asList(CATEGORY_IDS).indexOf(category)];
+    categoryButton.setText(getString(R.string.category_filter_button, label));
+    categoryButton.setContentDescription("일정 필터, " + label);
+    categoryButton.setEnabled(user != null);
     title.setText(month.getYear() + "년 " + month.getMonthValue() + "월");
+    title.setContentDescription(title.getText() + ", 일정 목록 펼치기 또는 접기");
     int count = NativeStore.array(state, "pending").length();
     status.setText(store.status + (count > 0 ? " · 미전송 " + count + "건" : ""));
     boolean normalSync =
@@ -633,7 +696,7 @@ public class MainActivity extends Activity {
   private void settings() {
     JSONObject state = store.view(), user = state.optJSONObject("user");
     LinearLayout panel = form();
-    AlertDialog dialog = dialog("설정 · Android v2.4.0", panel);
+    AlertDialog dialog = dialog("설정 · Android v2.5.0", panel);
     if (user != null) {
       panel.addView(text(user.optString("name") + " 님", 18));
       boolean smsPermission =
@@ -675,13 +738,6 @@ public class MainActivity extends Activity {
                         })
                     .show();
               }));
-      String[] filters = {"all", "family", "work", "personal"};
-      Spinner filter =
-          choice(
-              panel,
-              "일정 구분",
-              new String[] {"전체", "가족", "회사", "개인"},
-              Math.max(0, Arrays.asList(filters).indexOf(category)));
       Spinner owner = choice(panel, "일정 보기", new String[] {"전체 일정", "내 일정"}, mine ? 1 : 0);
       int team =
           user.optInt("shift_on") == 0
@@ -696,7 +752,6 @@ public class MainActivity extends Activity {
               "적용",
               () -> {
                 try {
-                  category = filters[filter.getSelectedItemPosition()];
                   mine = owner.getSelectedItemPosition() == 1;
                   store.preference(
                       new String[] {"A", "B", "none", "none"}[shift.getSelectedItemPosition()],
