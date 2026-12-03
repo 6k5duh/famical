@@ -1,6 +1,6 @@
 {
-  "version_name": "2.5.2",
-  "version_code": 22,
+  "version_name": "2.6.0",
+  "version_code": 23,
   "application_id": "org.famical.calendar",
   "min_sdk": 26,
   "target_sdk": 35,
@@ -13,10 +13,10 @@
   "app_foreground_sync_seconds": 60,
   "widget_refresh_request_minutes": 60,
   "signing": "Same development certificate as v1.2.1, optimized release build, debugging disabled",
-  "apk_bytes": 103626,
-  "apk_sha256": "6d9a4ec9115c0ed1ec1525b8924e3f05d47507f85a3627f1ad61b443af419f63",
+  "apk_bytes": 106414,
+  "apk_sha256": "589a5832f7310500820e60bca29d854085815c390c1528e346105bf3d0776898",
   "unit_tests": {
-    "tests": 67,
+    "tests": 69,
     "errors": 0,
     "failures": 0
   },
@@ -25,11 +25,11 @@
     "errors": 0
   },
   "windows": {
-    "version": "2.1.0",
+    "version": "2.2.0",
     "native_ui": "WPF",
     "local_store": "atomic JSON encrypted with Windows DPAPI",
-    "zip_bytes": 59156,
-    "zip_sha256": "39074b15077e54974ed20be9d0557a72fdfd338833af6471212525092bb56cf8",
+    "zip_bytes": 61402,
+    "zip_sha256": "bdfd50f1bc156b47a99f401d188fe64d3f7add035f9f1844b3082b9777d19686",
     "build_warnings": 0,
     "blank_date_double_click_quick_add": true,
     "quick_add_escape_cancels": true,
@@ -48,7 +48,7 @@
     "quick_editor_holiday_color": "#ff737b"
   },
   "server_tests": {
-    "tests": 33,
+    "tests": 34,
     "failures": 0
   },
   "javascript_tests": {
@@ -112,8 +112,8 @@
   },
   "sync_timestamp_hidden": true,
   "web": {
-    "version": "2.1.0",
-    "server_tests": 33,
+    "version": "2.2.0",
+    "server_tests": 34,
     "javascript_tests": 7,
     "browser_checked": [
       "desktop browser",

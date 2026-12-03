@@ -13,6 +13,16 @@ class CalendarTest(unittest.TestCase):
   c=self.app.test_client();token=c.get('/api/me').json['csrf'];r=c.post('/api/login',json={'username':f'user{i}','password':'strong-password-123'},headers={'X-CSRF-Token':token});self.assertEqual(r.status_code,200)
   token=c.get('/api/me').json['csrf'];return c,{'X-CSRF-Token':token}
  def event(self,**kw):return dict(title='생일',day='2026-11-17',clock='',note='',calendar_type='solar',annual=False,leap=False,**kw) if not kw else {**self.event(),**kw}
+ def test_lunar_picker_months(self):
+  url='/api/lunar-picker-month'
+  self.assertEqual(self.app.test_client().get(url+'?month=2024-02').status_code,401)
+  client,_=self.client(1)
+  self.assertEqual(client.get(url+'?month=2024-02').json,{'first':'2024-03-10','days':30})
+  self.assertEqual(client.get(url+'?month=2024-02&leap=1').json,{'first':None,'days':0})
+  self.assertEqual(client.get(url+'?month=2025-06&leap=1').json['first'],'2025-07-25')
+  self.assertEqual(client.get(url+'?month=2050-11').json,{'first':'2050-12-14','days':18})
+  self.assertEqual(client.get(url+'?month=2050-12').json,{'first':None,'days':0})
+  self.assertEqual(client.get(url+'?month=2026-13').status_code,400)
  def test_shared_and_authorization(self):
   anon=self.app.test_client();self.assertEqual(anon.get('/api/events?month=2026-11').status_code,401)
   c,h=self.client(1);self.assertEqual(c.post('/api/events',json=self.event()).status_code,403)
@@ -230,10 +240,10 @@ class CalendarTest(unittest.TestCase):
 
  def test_version_identification(self):
   c=self.app.test_client();r=c.get('/')
-  self.assertIn('달력 v2.1.0',r.text);self.assertIn('?v=2.1.0',r.text)
+  self.assertIn('달력 v2.2.0',r.text);self.assertIn('?v=2.2.0',r.text)
   self.assertEqual(r.headers['Cache-Control'],'no-store')
-  self.assertEqual(r.headers['X-Famical-Version'],'2.1.0')
-  self.assertEqual(c.get('/api/version').json,{'version':'2.1.0'})
+  self.assertEqual(r.headers['X-Famical-Version'],'2.2.0')
+  self.assertEqual(c.get('/api/version').json,{'version':'2.2.0'})
 
  def test_account_shift_preferences_survive_login_and_other_devices(self):
   owner,h=self.client(2)

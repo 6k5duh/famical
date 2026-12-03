@@ -1,8 +1,10 @@
 # 달력 다운로드
 
-[Android v2.5.2 APK 다운로드](famical-android-2.5.2.apk) · [Android 설치 안내](../android/README.md)
+[Android v2.6.0 APK 다운로드](famical-android-2.6.0.apk) · [Android 설치 안내](../android/README.md)
 
-[Windows v2.1.0 x64 ZIP 다운로드](famical-windows-2.1.0-x64.zip) · [Windows 설치 안내](../windows/README.md)
+[Windows v2.2.0 x64 ZIP 다운로드](famical-windows-2.2.0-x64.zip) · [Windows 설치 안내](../windows/README.md)
+
+Windows v2.2.0 · Android v2.6.0 · NAS 웹 v2.2.0에서 시작일부터 종료일까지 작은 달력으로 연이어 선택할 수 있습니다. Windows와 웹은 년·월·일 다이얼 위에서 마우스 휠을 지원합니다.
 
 Android v2.5.2는 홈 화면 달력 아이콘의 모서리와 날짜 칸을 둥글게 다듬었습니다. 테마 아이콘을 사용하는 경우에도 둥근 달력 모양이 표시됩니다.
 

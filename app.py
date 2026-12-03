@@ -11,7 +11,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 from calendar_holidays import holidays_for_year
 
-APP_VERSION = '2.1.0'
+APP_VERSION = '2.2.0'
 EVENT_COLORS = [
     {'id': 'sage', 'label': '숲초록', 'hex': '#36705b'},
     {'id': 'blue', 'label': '파랑', 'hex': '#3568a1'},
@@ -273,6 +273,28 @@ def holiday_month():
     dates = holidays_for_year(int(month[:4]))
     return jsonify({day: reason for day, reason in dates.items() if day.startswith(month)})
 
+
+@app.get('/api/lunar-picker-month')
+@required
+def lunar_picker_month():
+    stamp = request.args.get('month', '')
+    if not re.fullmatch(r'(19|20)\d{2}-(0[1-9]|1[0-2])', stamp):
+        abort(400)
+    year, month = map(int, stamp.split('-'))
+    leap = request.args.get('leap') == '1'
+    first = lunar_to_solar(year, month, 1, leap)
+    length = 0
+    if first:
+        # The final supported lunar month can be shorter than 29 days.
+        low, high = 1, 30
+        while low < high:
+            middle = (low + high + 1) // 2
+            if lunar_to_solar(year, month, middle, leap):
+                low = middle
+            else:
+                high = middle - 1
+        length = low
+    return jsonify(first=first, days=length)
 
 @app.get('/api/lunar')
 @required

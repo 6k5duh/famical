@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace Famical.Windows
 {
-    internal sealed class CalendarView : DockPanel
+    internal sealed partial class CalendarView : DockPanel
     {
         private readonly NativeStore store;
         private readonly Almanac almanac = new Almanac();
@@ -335,6 +335,23 @@ namespace Famical.Windows
             detail.Children.Add(annual);
             var leap = new CheckBox { Content = "윤달", IsChecked = item.leap };
             detail.Children.Add(leap);
+            void BindDate(TextBox field, bool endOnly)
+            {
+                field.ToolTip = "날짜 선택 · 숫자 8자리 직접 입력 가능";
+                field.PreviewMouseLeftButtonDown += (_, e) =>
+                {
+                    e.Handled = true;
+                    PickRange(start, end, endOnly, kind.SelectedIndex == 1, leap.IsChecked == true);
+                };
+                field.PreviewKeyDown += (_, e) =>
+                {
+                    if (e.Key != System.Windows.Input.Key.F4) return;
+                    e.Handled = true;
+                    PickRange(start, end, endOnly, kind.SelectedIndex == 1, leap.IsChecked == true);
+                };
+            }
+            BindDate(start, false);
+            BindDate(end, true);
             var categories = item.owner == user.id ? new[] { "family", "work", "personal" } : new[] { "family", "work" };
             var labels = item.owner == user.id ? new[] { "가족", "회사", "개인" } : new[] { "가족", "회사" };
             var type = Choice(detail, "일정 구분", labels, Math.Max(0, Array.IndexOf(categories, item.category)));

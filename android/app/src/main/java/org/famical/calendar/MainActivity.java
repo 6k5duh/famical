@@ -450,6 +450,11 @@ public class MainActivity extends Activity {
     input.setInputType(
         android.text.InputType.TYPE_CLASS_DATETIME
             | android.text.InputType.TYPE_DATETIME_VARIATION_DATE);
+    input.setFocusableInTouchMode(false);
+    input.setOnFocusChangeListener(
+        (v, focused) -> {
+          if (!focused) input.setFocusableInTouchMode(false);
+        });
     input.addTextChangedListener(
         new android.text.TextWatcher() {
           public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -583,6 +588,14 @@ public class MainActivity extends Activity {
       leap.setText("윤달");
       leap.setChecked(item.optBoolean("leap"));
       panel.addView(leap);
+      start.setOnClickListener(
+          v ->
+              RangeDatePicker.open(
+                  this, start, end, false, kind.getSelectedItemPosition() == 1, leap.isChecked()));
+      end.setOnClickListener(
+          v ->
+              RangeDatePicker.open(
+                  this, start, end, true, kind.getSelectedItemPosition() == 1, leap.isChecked()));
       boolean own = item.optLong("owner") == user.optLong("id");
       String[] categories =
           own ? new String[] {"family", "work", "personal"} : new String[] {"family", "work"};
@@ -703,7 +716,7 @@ public class MainActivity extends Activity {
   private void settings() {
     JSONObject state = store.view(), user = state.optJSONObject("user");
     LinearLayout panel = form();
-    AlertDialog dialog = dialog("설정 · Android v2.5.2", panel);
+    AlertDialog dialog = dialog("설정 · Android v2.6.0", panel);
     if (user != null) {
       panel.addView(text(user.optString("name") + " 님", 18));
       boolean smsPermission =
