@@ -253,10 +253,24 @@ final class NativeMonthView extends View {
           calendar.dateColor(day, 0xff233a32, 0xffa6485b),
           width - dp(7));
       text(canvas, shift, left + width - dp(22), top + dp(13), 8, 0xff57654d, dp(22));
-      text(canvas, calendar.lunar(day), left + dp(3), top + dp(29), 8, 0xff65705a, width - dp(6));
-      if (!holiday.isEmpty())
-        text(canvas, holiday, left + dp(3), top + dp(41), 8, 0xffa02e38, width - dp(6));
-      float start = top + dp(holiday.isEmpty() ? 34 : 46);
+      boolean wide = width >= dp(116);
+      String moon = calendar.lunar(day).replace("(음 ", "(");
+      paint.setTextSize(dp(14));
+      float numberWidth = paint.measureText(String.valueOf(day.getDayOfMonth()));
+      float moonX = left + (wide ? dp(7) + numberWidth : dp(3));
+      float baseline = top + dp(wide ? 16 : 29);
+      float right = left + width - (wide && !shift.isEmpty() ? dp(24) : dp(3));
+      text(canvas, moon, moonX, baseline, 8, 0xff65705a, Math.max(0, right - moonX));
+      if (!holiday.isEmpty()) {
+        float from = moonX + paint.measureText(moon) + (moon.isEmpty() ? 0 : dp(2));
+        float space = right - from;
+        if (space > 0) {
+          paint.setTextAlign(Paint.Align.CENTER);
+          text(canvas, holiday, from + space / 2, baseline, 8, 0xffa02e38, space);
+          paint.setTextAlign(Paint.Align.LEFT);
+        }
+      }
+      float start = top + dp(wide ? 23 : 34);
       int capacity = Math.max(0, (int) ((top + height - start) / dp(20)) - 1);
       List<Entry> entries = items.get(i);
       for (int n = 0; n < Math.min(capacity, entries.size()); n++) {

@@ -1,6 +1,6 @@
 {
-  "version_name": "2.6.0",
-  "version_code": 23,
+  "version_name": "2.6.1",
+  "version_code": 24,
   "application_id": "org.famical.calendar",
   "min_sdk": 26,
   "target_sdk": 35,
@@ -13,8 +13,8 @@
   "app_foreground_sync_seconds": 60,
   "widget_refresh_request_minutes": 60,
   "signing": "Same development certificate as v1.2.1, optimized release build, debugging disabled",
-  "apk_bytes": 106414,
-  "apk_sha256": "589a5832f7310500820e60bca29d854085815c390c1528e346105bf3d0776898",
+  "apk_bytes": 106654,
+  "apk_sha256": "dc139e6c5cca93c4d2412b3c2fee8ed9e41aa96547023dde930fc715fea17057",
   "unit_tests": {
     "tests": 69,
     "errors": 0,
@@ -25,11 +25,11 @@
     "errors": 0
   },
   "windows": {
-    "version": "2.2.0",
+    "version": "2.2.1",
     "native_ui": "WPF",
     "local_store": "atomic JSON encrypted with Windows DPAPI",
-    "zip_bytes": 61402,
-    "zip_sha256": "bdfd50f1bc156b47a99f401d188fe64d3f7add035f9f1844b3082b9777d19686",
+    "zip_bytes": 61427,
+    "zip_sha256": "b47ba56a839e309be40b026d97221eb310059aef8a2c5f99724078246356d589",
     "build_warnings": 0,
     "blank_date_double_click_quick_add": true,
     "quick_add_escape_cancels": true,
@@ -112,7 +112,7 @@
   },
   "sync_timestamp_hidden": true,
   "web": {
-    "version": "2.2.0",
+    "version": "2.2.1",
     "server_tests": 34,
     "javascript_tests": 7,
     "browser_checked": [

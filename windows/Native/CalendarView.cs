@@ -151,7 +151,7 @@ namespace Famical.Windows
                     if (span.Item1 <= first.AddDays(count - 1) && span.Item2 >= first)
                         occurrences.Add(Tuple.Create(item.Key, item.Value, span.Item1, span.Item2));
             }
-            int limit = Math.Max(0, (int)((days.ActualHeight / (count / 7) - 49) / 23) - 1);
+            int limit = Math.Max(0, (int)((days.ActualHeight / (count / 7) - 37) / 23) - 1);
             for (int i = 0; i < count; i++)
             {
                 var date = first.AddDays(i);
@@ -199,9 +199,13 @@ namespace Famical.Windows
                 head.Children.Add(number);
                 var moon = new TextBlock { Text = almanac.Lunar(date), FontSize = 9, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
                 head.Children.Add(moon);
-                panel.Children.Add(head);
                 if (holiday != "")
-                    panel.Children.Add(new TextBlock { Text = holiday, Foreground = Brush("#ffb9bf"), FontSize = 9, TextTrimming = TextTrimming.CharacterEllipsis });
+                    head.Children.Add(new TextBlock {
+                        Text = holiday, ToolTip = holiday, Foreground = Brush("#ffb9bf"), FontSize = 9,
+                        Margin = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center,
+                        TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                panel.Children.Add(head);
                 foreach (var occurrence in matches.Take(limit))
                 {
                     var item = occurrence.Item2;

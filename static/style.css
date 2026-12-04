@@ -7,7 +7,7 @@
 
 .version{text-align:center;color:#6a7a70;font-size:12px;padding-top:12px}#memberError{color:#a63c35}#membersList{font-size:14px;max-height:180px;overflow:auto}
 
-/* Let the tallest holiday label set the header height before the event lanes. */
+/* Align date metadata above the event lanes. */
 .calendar-week .cell {
   display: grid;
   grid-template-rows: subgrid;
@@ -17,11 +17,12 @@
 .cell .date-heading {
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 1px 3px;
 }
 .date-heading .date { order: 0; }
-.date-heading .lunar { order: 1; }
+.date-meta { order: 1; flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 2px; }
+.date-meta .lunar { flex: none; }
 .date-heading .shift {
   order: 2;
   margin: 0 0 0 auto;
@@ -35,7 +36,8 @@
   display: block;
   font-size: 11px;
   line-height: 1.3;
-  overflow-wrap: anywhere;
+  flex: 1; min-width: 0; text-align: center; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
 }
 @media (max-width: 760px) {
   .cell .date-heading {
@@ -45,7 +47,7 @@
     gap: 0;
   }
   .date-heading .shift { grid-area: 1 / 2; font-size: 9px; line-height: 1.3; }
-  .date-heading .lunar { grid-area: 2 / 1 / auto / span 2; }
+  .date-heading .date-meta { grid-area: 2 / 1 / auto / span 2; }
   .holiday-reason { font-size: 9px; }
 }
 

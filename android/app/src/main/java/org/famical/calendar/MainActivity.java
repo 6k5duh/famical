@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
             + selectedDate.getDayOfMonth()
             + "일 · "
             + selectedEntries.size()
-            + "개");
+            + "개" + (calendar.holiday(selectedDate).isEmpty() ? "" : " · " + calendar.holiday(selectedDate)));
     agendaList.setAdapter(
         new BaseAdapter() {
           public int getCount() {
@@ -716,7 +716,7 @@ public class MainActivity extends Activity {
   private void settings() {
     JSONObject state = store.view(), user = state.optJSONObject("user");
     LinearLayout panel = form();
-    AlertDialog dialog = dialog("설정 · Android v2.6.0", panel);
+    AlertDialog dialog = dialog("설정 · Android v2.6.1", panel);
     if (user != null) {
       panel.addView(text(user.optString("name") + " 님", 18));
       boolean smsPermission =

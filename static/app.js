@@ -1,4 +1,4 @@
-import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs?v=2.2.0';
+import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs?v=2.2.1';
 const $ = id => document.getElementById(id);
 let csrf = '', me = null, events = [], lunar = {}, holidays = {}, cursor = new Date(), requestNo = 0, preferenceEpoch = 0, savingPreferences = false;
 const key = 'familyCalendar.shift';
@@ -85,18 +85,17 @@ function render() {
   );
   const weekCount = Math.ceil((offset + last) / 7);
   const rowHeight = desktopEntry ? Math.floor(grid.clientHeight / weekCount) : 0;
-  const condensed = desktopEntry && (rowHeight < 62 || grid.clientWidth < 500);
+  const headerHeight = desktopEntry && matchMedia('(max-width: 760px)').matches ? 54 : 42;
   if (desktopEntry) grid.classList.toggle('compact-weeks', rowHeight < 62);
   for (let base=0; base<offset+last; base+=7) {
     const dates=Array.from({length:7},(_,col)=>iso(new Date(y,m,base+col-offset+1)));
     const segments=layoutWeek(visible,dates);
     const totalLanes=segments.length ? Math.max(...segments.map(s=>s.lane))+1 : 0;
-    const headerHeight = condensed ? 52 : 68;
     const maxLanes = Math.max(0, Math.floor((rowHeight - headerHeight) / 24));
     const overflow = desktopEntry && totalLanes > maxLanes;
     const lanes = desktopEntry ? Math.min(totalLanes, Math.max(0, Math.floor((rowHeight - headerHeight - (overflow ? 18 : 0)) / 24))) : totalLanes;
     const week=document.createElement('div'); week.className='calendar-week';
-    week.style.gridTemplateRows=`minmax(68px,auto) ${lanes ? `repeat(${lanes}, 30px) ` : ''}minmax(28px, 1fr)`;
+    week.style.gridTemplateRows=`minmax(42px,auto) ${lanes ? `repeat(${lanes}, 30px) ` : ''}minmax(28px, 1fr)`;
     if (desktopEntry) {
       week.style.gridTemplateRows = 'minmax(0,1fr)' + (lanes ? ` repeat(${lanes},24px)` : '') + (overflow ? ' 18px' : '');
     }
@@ -121,19 +120,22 @@ function render() {
       const detail=document.createElement('div');
       detail.className='day-detail';
       detail.append(heading);
+      const meta=document.createElement('div'); meta.className='date-meta';
+      heading.append(meta);
       const reason=holidays[stamp];
       if(reason) {
         cell.classList.add('holiday');
         const label=document.createElement('small');
         label.className='holiday-reason';
         label.textContent=reason;
-        detail.append(label);
+        label.title=reason;
+        meta.append(label);
       }
       if(lunar[stamp]) {
         const moon=document.createElement('small');
         moon.className='lunar';
         moon.textContent=lunarLabel(lunar[stamp]);
-        heading.append(moon);
+        meta.prepend(moon);
       }
       cell.append(detail);
       cell.tabIndex=0; cell.setAttribute('role','button');

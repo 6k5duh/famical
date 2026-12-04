@@ -1,8 +1,10 @@
 # 달력 다운로드
 
-[Android v2.6.0 APK 다운로드](famical-android-2.6.0.apk) · [Android 설치 안내](../android/README.md)
+[Android v2.6.1 APK 다운로드](famical-android-2.6.1.apk) · [Android 설치 안내](../android/README.md)
 
-[Windows v2.2.0 x64 ZIP 다운로드](famical-windows-2.2.0-x64.zip) · [Windows 설치 안내](../windows/README.md)
+[Windows v2.2.1 x64 ZIP 다운로드](famical-windows-2.2.1-x64.zip) · [Windows 설치 안내](../windows/README.md)
+
+공휴일명은 음력 날짜 오른쪽의 남은 공간에 가운데 정렬됩니다. Windows에서는 생략된 이름 위에 마우스를 올려 전체 이름을 확인할 수 있습니다.
 
 Windows v2.2.0 · Android v2.6.0 · NAS 웹 v2.2.0에서 시작일부터 종료일까지 작은 달력으로 연이어 선택할 수 있습니다. Windows와 웹은 년·월·일 다이얼 위에서 마우스 휠을 지원합니다.
 
