@@ -201,7 +201,7 @@ namespace Famical.Windows
                 head.Children.Add(moon);
                 if (holiday != "")
                     head.Children.Add(new TextBlock {
-                        Text = holiday, ToolTip = holiday, Foreground = Brush("#ffb9bf"), FontSize = 9,
+                        Text = holiday, ToolTip = holiday, Foreground = Brush("#ffb9bf"), FontSize = 12,
                         Margin = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center,
                         TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
                     });
