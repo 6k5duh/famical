@@ -3,6 +3,7 @@ package org.famical.calendar;
 import android.animation.*;
 import android.app.*;
 import android.content.*;
+import android.content.res.Configuration;
 import android.os.*;
 import android.view.*;
 import android.webkit.CookieManager;
@@ -119,7 +120,10 @@ public class MainActivity extends Activity {
             + selectedDate.getDayOfMonth()
             + "일 · "
             + selectedEntries.size()
-            + "개" + (calendar.holiday(selectedDate).isEmpty() ? "" : " · " + calendar.holiday(selectedDate)));
+            + "개"
+            + (calendar.holiday(selectedDate).isEmpty()
+                ? ""
+                : " · " + calendar.holiday(selectedDate)));
     agendaList.setAdapter(
         new BaseAdapter() {
           public int getCount() {
@@ -197,6 +201,25 @@ public class MainActivity extends Activity {
         }
       };
 
+  private static final String[] THEME_VALUES = {"system", "light", "dark"};
+  private static final String[] THEME_LABELS = {"시스템 설정 따르기", "일반 모드", "다크 모드"};
+  private static final String THEME_KEY = "appearance_mode";
+
+  @Override
+  protected void attachBaseContext(Context base) {
+    String mode = base.getSharedPreferences("famical", MODE_PRIVATE).getString(THEME_KEY, "system");
+    super.attachBaseContext(base);
+    if ("light".equals(mode) || "dark".equals(mode)) {
+      Configuration override = new Configuration();
+      override.uiMode =
+          (base.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
+              | ("dark".equals(mode)
+                  ? Configuration.UI_MODE_NIGHT_YES
+                  : Configuration.UI_MODE_NIGHT_NO);
+      applyOverrideConfiguration(override);
+    }
+  }
+
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -256,7 +279,7 @@ public class MainActivity extends Activity {
   private void buildScreen() {
     root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(0xfff6f5ef);
+    root.setBackgroundColor(getColor(R.color.calendar_screen));
     root.setOnApplyWindowInsetsListener(
         (v, insets) -> {
           if (Build.VERSION.SDK_INT >= 30) {
@@ -277,7 +300,7 @@ public class MainActivity extends Activity {
     root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
     agendaPanel = new LinearLayout(this);
     agendaPanel.setOrientation(LinearLayout.VERTICAL);
-    agendaPanel.setBackgroundColor(android.graphics.Color.WHITE);
+    agendaPanel.setBackgroundColor(getColor(R.color.calendar_surface));
     LinearLayout agendaHeader = new LinearLayout(this);
     agendaHeader.setGravity(Gravity.CENTER_VERTICAL);
     agendaTitle = text("", 15);
@@ -417,7 +440,7 @@ public class MainActivity extends Activity {
     TextView v = new TextView(this);
     v.setText(value);
     v.setTextSize(size);
-    v.setTextColor(0xff233a32);
+    v.setTextColor(getColor(R.color.calendar_ink));
     return v;
   }
 
@@ -716,7 +739,28 @@ public class MainActivity extends Activity {
   private void settings() {
     JSONObject state = store.view(), user = state.optJSONObject("user");
     LinearLayout panel = form();
-    AlertDialog dialog = dialog("설정 · Android v2.6.1", panel);
+    AlertDialog dialog = dialog("설정 · Android v2.7.0", panel);
+    int mode =
+        Math.max(
+            0, Arrays.asList(THEME_VALUES).indexOf(preferences.getString(THEME_KEY, "system")));
+    panel.addView(
+        action(
+            "화면 모드 · " + THEME_LABELS[mode],
+            () ->
+                new AlertDialog.Builder(this)
+                    .setTitle("화면 모드")
+                    .setSingleChoiceItems(
+                        THEME_LABELS,
+                        mode,
+                        (choice, index) -> {
+                          choice.dismiss();
+                          if (index == mode) return;
+                          preferences.edit().putString(THEME_KEY, THEME_VALUES[index]).apply();
+                          dialog.dismiss();
+                          recreate();
+                        })
+                    .setNegativeButton("취소", null)
+                    .show()));
     if (user != null) {
       panel.addView(text(user.optString("name") + " 님", 18));
       boolean smsPermission =

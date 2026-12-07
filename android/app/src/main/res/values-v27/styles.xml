@@ -1,4 +1,4 @@
 <resources><style name="AppTheme" parent="BaseTheme">
-    <item name="android:windowLightNavigationBar">true</item>
-    <item name="android:navigationBarColor">#F6F5EF</item>
+    <item name="android:windowLightNavigationBar">@bool/light_navigation_icons</item>
+    <item name="android:navigationBarColor">@color/calendar_screen</item>
 </style></resources>

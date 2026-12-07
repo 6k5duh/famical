@@ -1,0 +1,19 @@
+<resources>
+    <color name="calendar_screen">#F6F5EF</color>
+    <color name="calendar_surface">#FFFFFF</color>
+    <color name="calendar_ink">#233A32</color>
+    <color name="calendar_accent">#285449</color>
+    <color name="calendar_secondary">#57654D</color>
+    <color name="calendar_moon">#65705A</color>
+    <color name="calendar_saturday">#245EA8</color>
+    <color name="calendar_red">#A6485B</color>
+    <color name="calendar_holiday_label">#A02E38</color>
+    <color name="calendar_holiday_cell">#F3DFE1</color>
+    <color name="calendar_night_cell">#F7EFBB</color>
+    <color name="calendar_day_cell">#DCE9D8</color>
+    <color name="calendar_selection">#30285449</color>
+    <color name="calendar_line">#C4CECA</color>
+    <color name="calendar_today_line">#D83D3D</color>
+    <color name="calendar_picked_day">#DCE9D8</color>
+    <bool name="light_navigation_icons">true</bool>
+</resources>

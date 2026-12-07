@@ -1,8 +1,10 @@
 # 달력 다운로드
 
-[Android v2.6.1 APK 다운로드](famical-android-2.6.1.apk) · [Android 설치 안내](../android/README.md)
+[Android v2.7.0 APK 다운로드](famical-android-2.7.0.apk) · [Android 설치 안내](../android/README.md)
 
 [Windows v2.2.1 x64 ZIP 다운로드](famical-windows-2.2.1-x64.zip) · [Windows 설치 안내](../windows/README.md)
+
+Android v2.7.0은 휴대전화의 주간·야간 설정을 기본으로 따릅니다. 앱 **설정 → 화면 모드**에서 일반 모드나 다크 모드로 고정할 수 있습니다.
 
 공휴일명은 음력 날짜 오른쪽의 남은 공간에 가운데 정렬됩니다. Windows에서는 생략된 이름 위에 마우스를 올려 전체 이름을 확인할 수 있습니다.
 

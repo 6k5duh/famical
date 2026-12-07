@@ -200,7 +200,7 @@ final class RangeDatePicker {
       button.setMinimumWidth(0);
       button.setText(String.valueOf(n));
       button.setContentDescription(stamp(n));
-      if (n == day.getValue()) button.setBackgroundColor(0xffdce9d8);
+      if (n == day.getValue()) button.setBackgroundColor(activity.getColor(R.color.calendar_picked_day));
       button.setEnabled(allowed(first.plusDays(n - 1)));
       button.setOnClickListener(v -> select(n));
       row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
