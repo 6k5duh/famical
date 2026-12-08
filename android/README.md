@@ -1,6 +1,6 @@
 # 달력 for Android v2.7.0
 
-[최신 APK 다운로드](../downloads/famical-android-2.7.0.apk)
+[최신 APK 다운로드](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-android-2.7.0.apk)
 
 설정의 **화면 모드**에서 **시스템 설정 따르기**(기본값), **일반 모드**, **다크 모드**를 선택합니다. 선택한 모드는 이 기기에 저장됩니다.
 

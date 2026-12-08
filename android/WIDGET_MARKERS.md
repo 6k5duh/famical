@@ -1,6 +1,6 @@
 # Android widget v1.1.2
 
-[최신 APK 다운로드](https://github.com/6k5duh/famical/raw/refs/heads/main/downloads/famical-android-1.1.2-debug.apk)
+[위젯 v1.1.2 APK 다운로드](https://github.com/6k5duh/famical/releases/download/apps-archive-2026-12-08/famical-android-1.1.2-debug.apk)
 
 - 일정이 있는 날짜 아래에 일정 색상에 맞는 막대를 표시합니다.
 - 오늘뿐 아니라 이번 달 전체 일정에 표시하며, 기간 일정은 시작일부터 종료일까지 포함합니다.

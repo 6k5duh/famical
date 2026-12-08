@@ -28,8 +28,8 @@
     "version": "2.2.1",
     "native_ui": "WPF",
     "local_store": "atomic JSON encrypted with Windows DPAPI",
-    "zip_bytes": 61427,
-    "zip_sha256": "b47ba56a839e309be40b026d97221eb310059aef8a2c5f99724078246356d589",
+    "zip_bytes": 61447,
+    "zip_sha256": "05ce75714503da65565fe6235708d343324127dcfd8fdbbd4c8e6675b6522d41",
     "build_warnings": 0,
     "blank_date_double_click_quick_add": true,
     "quick_add_escape_cancels": true,
@@ -45,7 +45,9 @@
     "date_font_increase_from_2_0_6": 4,
     "lunar_label": "(month.day)",
     "quick_editor_date_font_pt": 16,
-    "quick_editor_holiday_color": "#ff737b"
+    "quick_editor_holiday_color": "#ff737b",
+    "zip_filename": "famical-windows-x64-9pt.zip",
+    "holiday_name_font_pt": 9
   },
   "server_tests": {
     "tests": 34,

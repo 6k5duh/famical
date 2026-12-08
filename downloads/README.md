@@ -1,8 +1,8 @@
 # 달력 다운로드
 
-[Android v2.7.0 APK 다운로드](famical-android-2.7.0.apk) · [Android 설치 안내](../android/README.md)
+[Android v2.7.0 APK 다운로드](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-android-2.7.0.apk) · [Android 설치 안내](../android/README.md)
 
-[Windows v2.2.1 x64 ZIP 다운로드](famical-windows-2.2.1-x64.zip) · [Windows 설치 안내](../windows/README.md)
+[Windows v2.2.1 x64 ZIP 다운로드 (공휴일 9pt)](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-windows-x64-9pt.zip) · [Windows 설치 안내](../windows/README.md)
 
 Android v2.7.0은 휴대전화의 주간·야간 설정을 기본으로 따릅니다. 앱 **설정 → 화면 모드**에서 일반 모드나 다크 모드로 고정할 수 있습니다.
 
@@ -30,13 +30,13 @@ Windows와 Android는 기기에서 달력을 그리며, 기기 저장 일정으�
 
 APK는 R8·리소스 축소를 적용한 릴리스 빌드이며 기존 APK와 같은 개발용 인증서로 서명했습니다. Windows는 .NET Framework 4.8을 사용합니다.
 
-[체크섬](SHA256SUMS) · [빌드·검증 정보](build-info.json)
+[이전 버전 APK·ZIP 전체 목록](https://github.com/6k5duh/famical/releases/tag/apps-archive-2026-12-08) · [체크섬](SHA256SUMS) · [빌드·검증 정보](build-info.json)
 
 서버 자동 테스트, Android Robolectric 테스트, Windows C# 핵심 모델·통신의 Flask 연동 테스트와 웹 브라우저 검증을 완료했습니다. 실제 Windows UI와 삼성 기기에서의 실행은 확인이 필요합니다.
 
 iPhone은 기존 웹앱과 Scriptable 위젯을 사용할 수 있습니다. [Scriptable 위젯 파일](FamicalCalendar.scriptable) · [iPhone 안내](../ios/scriptable/README.md)
 
-이전 Android APK는 [v1.2.1](famical-android-1.2.1-debug.apk), 이전 Windows 웹 화면 앱은 [v1.1.1](famical-windows-1.1.1-x64.zip)에서 받을 수 있습니다.
+이전 Android APK는 [v1.2.1](https://github.com/6k5duh/famical/releases/download/apps-archive-2026-12-08/famical-android-1.2.1-debug.apk), 이전 Windows 웹 화면 앱은 [v1.1.1](https://github.com/6k5duh/famical/releases/download/apps-archive-2026-12-08/famical-windows-1.1.1-x64.zip)에서 받을 수 있습니다.
 
 Android v2.1.2에서는 홈 화면 위젯의 날짜 칸을 누르면 해당 월·날짜를 선택하고 하단에 그날의 일정 목록을 엽니다. 이미 앱이 실행 중이어도 적용됩니다. APK 업데이트 후 위젯의 갱신 버튼을 한 번 누르세요. NAS가 v2.0.1이면 서버 재설치는 필요 없습니다.
 

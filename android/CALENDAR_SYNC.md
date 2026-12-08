@@ -15,7 +15,7 @@ docker compose up -d --force-recreate calendar
 기존 데이터 볼륨·데이터베이스·`initial-admin.env`는 유지하세요. 삭제하거나 새 관리자 비밀번호를 만들 필요가 없습니다. 기존 DB에는 설정·연동 테이블이 자동으로 추가됩니다. 업데이트 전에는 기존 데이터 백업을 보관하세요.
 
 3. 웹 화면 하단의 **Famical v1.3.0**을 확인합니다. 이전 버전이면 브라우저를 새로고침하고 실행 중인 이미지가 다시 빌드되었는지 확인합니다.
-4. [Android v1.2.0 APK](https://github.com/6k5duh/famical/raw/refs/heads/main/downloads/famical-android-1.2.0-debug.apk)를 기존 앱 위에 업데이트 설치합니다. 이전 APK와 같은 디버그 서명을 사용합니다.
+4. [Android v1.2.0 APK](https://github.com/6k5duh/famical/releases/download/apps-archive-2026-12-08/famical-android-1.2.0-debug.apk)를 기존 앱 위에 업데이트 설치합니다. 이전 APK와 같은 디버그 서명을 사용합니다.
 
 ## 교대조 저장
 

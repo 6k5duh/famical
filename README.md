@@ -10,7 +10,7 @@ Windows와 Android는 네이티브 달력·기기 저장·오프라인 편집·�
 
 **처음 설치:** [Synology A to Z 설치 안내](setupmanual.md)
 
-**안드로이드 앱·위젯:** [APK 설치 및 사용 안내](android/README.md) · [APK 다운로드 폴더](downloads/)
+**안드로이드 앱·위젯:** [APK 설치 및 사용 안내](android/README.md) · [앱 다운로드](https://github.com/6k5duh/famical/releases)
 
 **iPhone 앱·위젯 소스:** [iOS 설치·서명 조건 및 빌드 안내](ios/README.md) — 서명된 iPhone 설치 파일은 아직 제공하지 않습니다.
 

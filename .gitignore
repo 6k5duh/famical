@@ -21,6 +21,7 @@ data/
 *.sqlite3-*
 *.tar.gz
 *.zip
+/downloads/*.apk
 preview-accounts.json
 # Local preview and logs
 *.log

@@ -1,6 +1,6 @@
 # Android widget layout fix — v1.1.1
 
-[위젯 수정 APK 다운로드](https://github.com/6k5duh/famical/raw/refs/heads/main/downloads/famical-android-1.1.1-debug.apk)
+[위젯 수정 APK 다운로드](https://github.com/6k5duh/famical/releases/download/apps-archive-2026-12-08/famical-android-1.1.1-debug.apk)
 
 ## 바뀐 내용
 

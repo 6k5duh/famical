@@ -1,6 +1,6 @@
 # 달력 for Windows v2.2.1
 
-[Windows x64 다운로드](../downloads/famical-windows-2.2.1-x64.zip)
+[Windows x64 ZIP 다운로드 (공휴일 9pt)](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-windows-x64-9pt.zip)
 
 상세 일정의 시작일이나 종료일을 누르면 작은 달력이 열립니다. 위쪽 년·월·일 다이얼을 조절한 뒤 날짜를 선택하세요. 시작일을 고르면 이어서 종료일을 선택하며, 같은 날을 두 번 선택하면 하루 일정이 됩니다. **숫자 입력**으로 직접 입력할 수도 있습니다. Windows에서는 해당 다이얼 위에 마우스를 놓고 휠을 돌릴 수 있습니다.
 
