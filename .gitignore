@@ -32,8 +32,10 @@ chromium-*/
 # Local initial administrator settings (never commit passwords)
 initial-admin.env
 
-# Android and Apple signing material
-*.p12
+# Android signing material
 *.jks
 *.keystore
+
+# Apple signing material
+*.p12
 *.mobileprovision

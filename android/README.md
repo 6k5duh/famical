@@ -1,13 +1,13 @@
 # 달력 for Android v2.7.0
 
-[현재 공개 APK 다운로드 · v2.7.0](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-android-2.7.0.apk)
+[최신 APK 다운로드](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-android-2.7.0.apk)
 
 설정의 **화면 모드**에서 **시스템 설정 따르기**(기본값), **일반 모드**, **다크 모드**를 선택합니다. 선택한 모드는 이 기기에 저장됩니다.
 
 상세 일정의 시작일이나 종료일을 누르면 작은 달력이 열립니다. 위쪽 년·월·일 다이얼을 조절한 뒤 날짜를 선택하세요. 시작일을 고르면 이어서 종료일을 선택하며, 같은 날을 두 번 선택하면 하루 일정이 됩니다. **숫자 입력**으로 직접 입력할 수도 있습니다.
 
 1. NAS 버전이 v2.1.0 이상이면 2단계부터 진행합니다. 이전 버전은 NAS 소스를 업데이트하고 Container Manager에서 다시 빌드합니다. 기존 계정·일정 데이터 볼륨과 설정 파일은 유지합니다.
-2. Android 8.0 이상에서 APK를 설치합니다. 기존 v2.7.0에서 전용 키로 서명한 v2.7.1로 전환할 때는 먼저 [기기별 전환 순서](SIGNING.md#4-기존-휴대전화에서-전환)를 따르세요.
+2. APK를 내려받아 기존 앱 위에 업데이트 설치합니다. Android 8.0 이상이 필요합니다.
 3. 기본 서버 `https://famical.ymsh.synology.me/`의 가족 계정으로 로그인하고 첫 동기화를 마칩니다.
 4. 이후 인터넷·NAS가 끊겨도 앱을 열고 일정을 확인·추가·수정·삭제할 수 있습니다.
 
@@ -45,7 +45,7 @@ v2.0.1은 기본 Android UI와 Canvas로 달력을 그리며 SQLite에 일정·�
 
 ## 빌드
 
-v2.7.1부터 릴리스 APK는 달력 전용 PKCS12 키로 서명합니다. Windows PC에서 키를 만들고 GitHub Actions로 빌드하는 방법, 로컬 빌드 환경 변수와 기기 이전 순서는 [Android 서명 안내](SIGNING.md)를 참고하세요.
+JDK 17 이상과 Android SDK 35를 준비하고 `cd android`, `./gradlew assembleRelease`를 실행합니다. R8 코드 축소와 리소스 축소를 적용합니다. 현재 배포 APK는 기존 APK와 업데이트 호환성을 위해 같은 개발용 인증서를 사용하며, 릴리스 빌드로 디버깅을 비활성화합니다. 재현 빌드에는 같은 서명 키가 필요합니다.
 
 음력·공휴일 데이터는 `native/assets/calendar.dat`에 압축해 포함합니다. Python 의존성 설치 후 `python native/build_calendar.py`로 재생성합니다.
 

@@ -1,8 +1,4 @@
 plugins { id 'com.android.application' }
-
-def releaseStorePath = providers.environmentVariable('FAMICAL_KEYSTORE_PATH').getOrNull()
-def releasePassword = providers.environmentVariable('FAMICAL_KEYSTORE_PASSWORD').getOrNull()
-
 android {
     namespace 'org.famical.calendar'
     compileSdk 35
@@ -10,8 +6,8 @@ android {
         applicationId 'org.famical.calendar'
         minSdk 26
         targetSdk 35
-        versionCode 26
-        versionName '2.7.1'
+        versionCode 25
+        versionName '2.7.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -19,35 +15,15 @@ android {
     }
     sourceSets { main { assets.srcDirs = ['../../native/assets'] } }
     testOptions { unitTests.includeAndroidResources = true }
-    signingConfigs {
-        release {
-            storeFile releaseStorePath ? file(releaseStorePath) : null
-            storeType 'PKCS12'
-            storePassword releasePassword
-            keyAlias 'famical-release'
-            keyPassword releasePassword
-        }
-    }
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
-            signingConfig signingConfigs.release
+            signingConfig signingConfigs.debug
         }
     }
 }
-
-// AGP can otherwise produce an unsigned release when signing inputs are missing.
-def checkReleaseSigning = tasks.register('checkReleaseSigning') {
-    doLast {
-        if (!releaseStorePath || !releasePassword || !file(releaseStorePath).isFile()) {
-            throw new GradleException('Set FAMICAL_KEYSTORE_PATH and FAMICAL_KEYSTORE_PASSWORD. See android/SIGNING.md.')
-        }
-    }
-}
-tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkReleaseSigning }
-
 dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
