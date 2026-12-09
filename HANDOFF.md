@@ -46,7 +46,7 @@ NAS의 기존 설치는 현재 Compose 프로젝트 디렉터리에서 `docker c
 
 **Windows.** .NET 8 SDK로 저장소 루트에서 `dotnet build windows/Famical.csproj -c Release`를 실행합니다. 배포 ZIP에는 `windows/bin/Release/net48/`의 `Famical.exe`, `Famical.exe.config`, `THIRD_PARTY_NOTICES.txt`를 넣습니다. 실제 화면 확인에는 Windows 10/11 x64와 .NET Framework 4.8이 필요합니다. 9pt 수정본은 Release 빌드와 ZIP 다운로드를 확인했고, 실제 Windows에서의 글자 크기와 말줄임은 확인할 항목으로 남아 있습니다.
 
-**Android.** JDK 17과 Android SDK 35를 준비하고 다음 명령을 실행합니다. APK는 `android/app/build/outputs/apk/release/`에 생성됩니다. 기존 앱 위에 설치할 배포본은 기존 서명 인증서를 사용해야 합니다. [Android 빌드 및 업데이트 안내](android/README.md)
+**Android.** JDK 17과 Android SDK 35를 준비하고 다음 명령을 실행합니다. APK는 `android/app/build/outputs/apk/release/`에 생성됩니다. v2.7.1 소스를 빌드하려면 전용 키와 비밀번호를 환경 변수로 전달합니다. 현재 공개 APK는 v2.7.0입니다. [서명 및 기기 전환 안내](android/SIGNING.md) [Android 빌드 및 업데이트 안내](android/README.md)
 
 ```sh
 cd android

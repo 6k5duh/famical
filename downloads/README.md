@@ -28,7 +28,7 @@ Windows와 Android는 기기에서 달력을 그리며, 기기 저장 일정으�
 
 음력·연간 반복·교대조·회사/가족·공개 범위·평일 연속 일수·인접 달 날짜 표시를 지원합니다. Windows는 크기·투명도 조절, 트레이, Alt+Tab 제외와 간편/상세 입력을 제공합니다. Android는 기존 위젯과 삼성·휴대전화 캘린더 연동을 유지합니다.
 
-APK는 R8·리소스 축소를 적용한 릴리스 빌드이며 기존 APK와 같은 개발용 인증서로 서명했습니다. Windows는 .NET Framework 4.8을 사용합니다.
+현재 공개 APK v2.7.0은 기존 개발용 인증서로 서명한 릴리스입니다. 다음 v2.7.1의 전용 서명 키로 전환하는 절차는 [Android 서명 안내](../android/SIGNING.md)에 있습니다. Windows는 .NET Framework 4.8을 사용합니다.
 
 [이전 버전 APK·ZIP 전체 목록](https://github.com/6k5duh/famical/releases/tag/apps-archive-2026-12-08) · [체크섬](SHA256SUMS) · [빌드·검증 정보](build-info.json)
 

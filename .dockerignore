@@ -9,6 +9,9 @@ data
 *.db
 *.db-*
 secret.key
+*.p12
+*.jks
+*.keystore
 .env
 .env.*
 *.log
