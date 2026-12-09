@@ -1,5 +1,7 @@
 import os, sqlite3, secrets, time, re, getpass
 import hashlib
+import ipaddress
+import math
 from datetime import date, datetime, timedelta, timezone
 import calendar
 from korean_lunar_calendar import KoreanLunarCalendar
@@ -8,10 +10,15 @@ from functools import wraps
 from flask.sessions import SecureCookieSessionInterface
 from flask import Flask, request, session, jsonify, render_template, abort
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.exceptions import TooManyRequests
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from calendar_holidays import holidays_for_year
 
-APP_VERSION = '2.2.1'
+APP_VERSION = '2.2.2'
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_ACCOUNT_IP_LIMIT = 10
+LOGIN_IP_LIMIT = 30
 EVENT_COLORS = [
     {'id': 'sage', 'label': '숲초록', 'hex': '#36705b'},
     {'id': 'blue', 'label': '파랑', 'hex': '#3568a1'},
@@ -51,6 +58,11 @@ class CalendarSessionInterface(SecureCookieSessionInterface):
 
 
 app = Flask(__name__)
+proxy_hops = int(os.environ.get('TRUSTED_PROXY_HOPS', '0'))
+if proxy_hops < 0:
+    raise ValueError('TRUSTED_PROXY_HOPS must be zero or a positive integer')
+if proxy_hops:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxy_hops, x_proto=0, x_host=0, x_port=0, x_prefix=0)
 app.session_interface = CalendarSessionInterface()
 app.config.update(SECRET_KEY=keyfile.read_text(), SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.getenv('COOKIE_SECURE','true') == 'true',
@@ -63,7 +75,11 @@ def db():
 with db() as c:
     c.executescript('''CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, title TEXT NOT NULL, day TEXT NOT NULL, clock TEXT NOT NULL, note TEXT NOT NULL, owner INTEGER NOT NULL REFERENCES users(id));
-CREATE TABLE IF NOT EXISTS attempts(username TEXT PRIMARY KEY, count INTEGER, since REAL);''')
+CREATE TABLE IF NOT EXISTS login_attempts(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL, username TEXT, started REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS login_attempts_ip ON login_attempts(ip, started);
+CREATE INDEX IF NOT EXISTS login_attempts_age ON login_attempts(started);
+DROP TABLE IF EXISTS attempts;''')
     c.execute("""CREATE TABLE IF NOT EXISTS device_sessions (
         digest TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -162,8 +178,12 @@ def headers(r):
 @app.errorhandler(404)
 @app.errorhandler(409)
 @app.errorhandler(413)
-@app.errorhandler(429)
-def error(e): return jsonify(error={400:'입력값을 확인해 주세요.',401:'로그인이 필요합니다.',403:'권한이 없거나 세션이 만료되었습니다. 새로고침해 주세요.',404:'항목을 찾을 수 없습니다.',409:'정보가 변경되었습니다.',413:'입력 내용이 너무 깁니다.',429:'로그인 시도가 많습니다. 15분 후 다시 시도해 주세요.'}.get(e.code,'오류')), e.code
+def error(e): return jsonify(error={400:'입력값을 확인해 주세요.',401:'로그인이 필요합니다.',403:'권한이 없거나 세션이 만료되었습니다. 새로고침해 주세요.',404:'항목을 찾을 수 없습니다.',409:'정보가 변경되었습니다.',413:'입력 내용이 너무 깁니다.'}.get(e.code,'오류')), e.code
+
+@app.errorhandler(TooManyRequests)
+def login_limited(error):
+    minutes = math.ceil(error.retry_after / 60)
+    return jsonify(error=f'이 IP에서 로그인 시도가 많습니다. {minutes}분 후 다시 시도해 주세요.'), 429, {'Retry-After': str(error.retry_after)}
 @app.get('/')
 def index():
     return render_template('index.html', version=APP_VERSION, desktop=request.args.get('view') == 'desktop', event_colors=EVENT_COLORS)
@@ -200,23 +220,54 @@ def preferences():
     with db() as c:
         c.execute('UPDATE users SET shift_team=?,shift_on=? WHERE id=?',(team,int(enabled),session['uid']))
     return jsonify(user=dict(user()))
+def login_client_ip():
+    peer = request.environ.get('werkzeug.proxy_fix.orig', {}).get('REMOTE_ADDR')
+    for candidate in (request.remote_addr, peer):
+        try:
+            address = ipaddress.ip_address(candidate)
+        except ValueError:
+            continue
+        if isinstance(address, ipaddress.IPv6Address):
+            if address.scope_id is not None:
+                continue
+            address = address.ipv4_mapped or address
+        return str(address)
+    return 'unknown'
+
+
+def reserve_login_attempt(ip, username):
+    # Reserve before hashing, but release SQLite's write lock during the password check.
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        now = time.time()
+        c.execute('DELETE FROM login_attempts WHERE started <= ?', (now - LOGIN_WINDOW_SECONDS,))
+        attempts = c.execute('SELECT username, started FROM login_attempts WHERE ip=? ORDER BY started', (ip,)).fetchall()
+        account_attempts = [a for a in attempts if a['username'] == username]
+        full_windows = [rows[0]['started'] for rows, limit in (
+            (attempts, LOGIN_IP_LIMIT), (account_attempts, LOGIN_ACCOUNT_IP_LIMIT)
+        ) if len(rows) >= limit]
+        if full_windows:
+            raise TooManyRequests(retry_after=math.ceil(max(full_windows) + LOGIN_WINDOW_SECONDS - now))
+        return c.execute('INSERT INTO login_attempts(ip,username,started) VALUES(?,?,?)',
+                         (ip, username, now)).lastrowid
+
+
 @app.post('/api/login')
 def login():
     data=request.get_json() or {}; name=str(data.get('username',''))[:80]; now=time.time()
     remember = data.get('remember')
     if 'remember' in data and type(remember) is not bool:
         abort(400)
+    ip = login_client_ip()
+    attempt_id = reserve_login_attempt(ip, name)
     with db() as c:
-        attempt=c.execute('SELECT * FROM attempts WHERE username=?',(name,)).fetchone()
-        if attempt and now-attempt['since']<900 and attempt['count']>=10: abort(429)
         u=c.execute('SELECT * FROM users WHERE username=?',(name,)).fetchone()
         if not check_password_hash(u['password'] if u else DUMMY, str(data.get('password',''))):
-            if not attempt or now-attempt['since']>=900:
-                c.execute('INSERT OR REPLACE INTO attempts VALUES(?,1,?)',(name,now))
-            else: c.execute('UPDATE attempts SET count=count+1 WHERE username=?',(name,))
-            c.commit()
             return jsonify(error='아이디 또는 비밀번호가 맞지 않습니다.'),401
-        c.execute('DELETE FROM attempts WHERE username=?',(name,))
+        c.execute('DELETE FROM login_attempts WHERE id=?', (attempt_id,))
+        # Earlier failures still count towards the IP total after a successful login.
+        c.execute('UPDATE login_attempts SET username=NULL WHERE ip=? AND username=? AND id<?',
+                  (ip, name, attempt_id))
         # Password reset may have raced the password check on this request.
         if not c.execute('SELECT 1 FROM users WHERE id=? AND password=?', (u['id'], u['password'])).fetchone():
             abort(401)

@@ -13,6 +13,68 @@ class CalendarTest(unittest.TestCase):
   c=self.app.test_client();token=c.get('/api/me').json['csrf'];r=c.post('/api/login',json={'username':f'user{i}','password':'strong-password-123'},headers={'X-CSRF-Token':token});self.assertEqual(r.status_code,200)
   token=c.get('/api/me').json['csrf'];return c,{'X-CSRF-Token':token}
  def event(self,**kw):return dict(title='생일',day='2026-11-17',clock='',note='',calendar_type='solar',annual=False,leap=False,**kw) if not kw else {**self.event(),**kw}
+ def test_login_limits_and_recovery(self):
+  from unittest.mock import patch
+  ip = '192.0.2.20'
+  other_ip = '192.0.2.21'
+  client = self.app.test_client()
+  def login(name, address=ip, password='incorrect'):
+   csrf = client.get('/api/me').json['csrf']
+   return client.post('/api/login', json={'username':name, 'password':password},
+                      headers={'X-CSRF-Token':csrf}, environ_overrides={'REMOTE_ADDR':address})
+  # Small limits exercise the real login path without repeated expensive password checks.
+  with patch.object(self.m, 'LOGIN_ACCOUNT_IP_LIMIT', 2), patch.object(self.m, 'LOGIN_IP_LIMIT', 4):
+   self.assertEqual(login('user1').status_code,401)
+   self.assertEqual(login('user1').status_code,401)
+   blocked = login('user1',password='strong-password-123')
+   self.assertEqual(blocked.status_code,429)
+   self.assertTrue(0 < int(blocked.headers['Retry-After']) <= 900)
+   self.assertEqual(login('user1',other_ip,'strong-password-123').status_code,200)
+   self.assertEqual(login('user0').status_code,401)
+   self.assertEqual(login('user0',password='strong-password-123').status_code,200)
+   self.assertEqual(login('missing').status_code,401)
+   self.assertEqual(login('user2',password='strong-password-123').status_code,429)
+   with self.m.db() as c:
+    self.assertEqual(c.execute('SELECT count(*) FROM login_attempts WHERE ip=?',(ip,)).fetchone()[0],4)
+    c.execute('UPDATE login_attempts SET started=started-901 WHERE ip=?',(ip,))
+   self.assertEqual(login('user2',password='strong-password-123').status_code,200)
+
+ def test_login_client_address_direct_and_through_proxy(self):
+  import runpy
+  from unittest.mock import patch
+  peer = '192.0.2.31'
+  for hops, forwarded, expected in [
+      ('0','198.51.100.5',peer),
+      ('1','198.51.100.5, ::ffff:192.0.2.32','192.0.2.32'),
+      ('1','invalid',peer),
+      ('1','','192.0.2.31')]:
+   with self.subTest(hops=hops,forwarded=forwarded), patch.dict(os.environ,TRUSTED_PROXY_HOPS=hops):
+    configured = runpy.run_module('app')['app']
+    client = configured.test_client()
+    csrf = client.get('/api/me').json['csrf']
+    response = client.post('/api/login', json={'username':'proxy-check','password':'incorrect'},
+                           headers={'X-CSRF-Token':csrf,'X-Forwarded-For':forwarded},
+                           environ_overrides={'REMOTE_ADDR':peer})
+    self.assertEqual(response.status_code,401)
+    with self.m.db() as c:
+     self.assertEqual(c.execute("SELECT ip FROM login_attempts WHERE username='proxy-check'").fetchone()[0],expected)
+     c.execute("DELETE FROM login_attempts WHERE username='proxy-check'")
+
+ def test_concurrent_login_reservations(self):
+  from concurrent.futures import ThreadPoolExecutor
+  from threading import Barrier
+  from werkzeug.exceptions import TooManyRequests
+  from unittest.mock import patch
+  barrier = Barrier(4)
+  def reserve(i):
+   barrier.wait(timeout=10)
+   try:
+    self.m.reserve_login_attempt('192.0.2.41',str(i))
+    return True
+   except TooManyRequests:
+    return False
+  with patch.object(self.m,'LOGIN_IP_LIMIT',2), ThreadPoolExecutor(max_workers=4) as pool:
+   self.assertEqual(sum(pool.map(reserve,range(4))),2)
  def test_lunar_picker_months(self):
   url='/api/lunar-picker-month'
   self.assertEqual(self.app.test_client().get(url+'?month=2024-02').status_code,401)
@@ -117,9 +179,14 @@ class CalendarTest(unittest.TestCase):
   with tempfile.TemporaryDirectory() as tmp:
    with sqlite3.connect(Path(tmp)/'calendar.db') as con:
     con.executescript("CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT UNIQUE,name TEXT,password TEXT,admin INTEGER DEFAULT 0); CREATE TABLE events(id INTEGER PRIMARY KEY,title TEXT,day TEXT,clock TEXT,note TEXT,owner INTEGER); INSERT INTO users VALUES(1,'legacy','기존 계정','hash',0); INSERT INTO events VALUES(1,'기존 일정','2026-11-17','','',1);")
+    con.execute("CREATE TABLE attempts(username TEXT PRIMARY KEY, count INTEGER, since REAL)")
+    con.execute("INSERT INTO attempts VALUES('legacy',10,strftime('%s','now'))")
    env={**os.environ,'DATA_DIR':tmp}
    result=subprocess.run([sys.executable,'-c',"import app; c=app.db(); r=dict(c.execute('SELECT * FROM events').fetchone()); assert r['end_day']==r['day'] and r['visibility']=='shared' and r['color']=='sage'; assert c.execute('SELECT count(*) FROM users').fetchone()[0]==1"],env=env,capture_output=True,text=True)
    self.assertEqual(result.returncode,0,result.stderr)
+   with sqlite3.connect(Path(tmp)/'calendar.db') as con:
+    self.assertIsNone(con.execute("SELECT name FROM sqlite_master WHERE name='attempts'").fetchone())
+    self.assertEqual(con.execute('SELECT count(*) FROM login_attempts').fetchone()[0],0)
 
  def test_admin_user_management(self):
   admin,h=self.client(0);family,fh=self.client(1)
@@ -240,10 +307,10 @@ class CalendarTest(unittest.TestCase):
 
  def test_version_identification(self):
   c=self.app.test_client();r=c.get('/')
-  self.assertIn('달력 v2.2.1',r.text);self.assertIn('?v=2.2.1',r.text)
+  self.assertIn('달력 v2.2.2',r.text);self.assertIn('?v=2.2.2',r.text)
   self.assertEqual(r.headers['Cache-Control'],'no-store')
-  self.assertEqual(r.headers['X-Famical-Version'],'2.2.1')
-  self.assertEqual(c.get('/api/version').json,{'version':'2.2.1'})
+  self.assertEqual(r.headers['X-Famical-Version'],'2.2.2')
+  self.assertEqual(c.get('/api/version').json,{'version':'2.2.2'})
 
  def test_account_shift_preferences_survive_login_and_other_devices(self):
   owner,h=self.client(2)

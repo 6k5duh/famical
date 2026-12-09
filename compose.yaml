@@ -1,7 +1,7 @@
 services:
   calendar:
     build: .
-    image: famical:2.2.1
+    image: famical:2.2.2
     container_name: famical
     restart: unless-stopped
     ports:
@@ -10,6 +10,8 @@ services:
       - ./initial-admin.env
     environment:
       DATA_DIR: /data
+      # DSM is the single reverse proxy. Keep the published port on loopback.
+      TRUSTED_PROXY_HOPS: "1"
       COOKIE_SECURE: "true"
       TZ: Asia/Seoul
     volumes:
