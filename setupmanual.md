@@ -1,6 +1,6 @@
-# 달력 v2.2.2 — Synology 처음 설치 A to Z
+# 달력 — Synology 처음 설치 A to Z
 
-Windows·Android 앱에서 개인 일정 구분을 사용하려면 NAS v2.1.0 이상이 필요합니다. 이 안내는 NAS v2.2.2 기준입니다. 기존 설치는 소스를 업데이트하고 Container Manager에서 다시 빌드하세요. 기존 데이터 볼륨과 `initial-admin.env`를 유지합니다. [Windows 안내](windows/README.md) · [Android 안내](android/README.md)
+Windows·Android 앱에서 개인 일정 구분을 사용하려면 NAS v2.1.0 이상이 필요합니다. 이 안내의 서버 버전은 함께 배포된 [VERSION](VERSION) 파일에서 확인합니다. 기존 설치는 소스를 업데이트하고 Container Manager에서 다시 빌드하세요. 기존 데이터 볼륨과 `initial-admin.env`를 유지합니다. [Windows 안내](https://github.com/6k5duh/famical/blob/main/windows/README.md) · [Android 안내](https://github.com/6k5duh/famical/blob/main/android/README.md)
 
 
 이 문서는 DSM 7.2 이상 + Container Manager + DS920+ 기준입니다. NAS에 실제로 접속해 설치한 결과가 아니라, 제공 코드에 맞춘 설치 절차입니다. 화면 명칭은 DSM 버전에 따라 조금 다를 수 있습니다.
@@ -21,21 +21,20 @@ Windows·Android 앱에서 개인 일정 구분을 사용하려면 NAS v2.1.0 �
 
 ## B. 최신 파일 다운로드
 
-GitHub 저장소: https://github.com/6k5duh/famical
+GitHub Releases에서 최신 `nas-v` 릴리스를 열고 **Assets → famical-nas-<버전>.zip**을 받습니다. 이 ZIP에는 DSM 빌드에 필요한 이미지 버전이 이미 설정되어 있습니다. [NAS 릴리스 목록](https://github.com/6k5duh/famical/releases?q=nas-v)
 
-최신 ZIP: https://github.com/6k5duh/famical/archive/refs/heads/main.zip
-
-GitHub의 Code → Download ZIP으로 받아도 됩니다. 처음 대화에서 제공했던 구버전 `family-calendar.zip`은 사용하지 않습니다.
+개발 중인 소스는 GitHub의 **Code → Download ZIP**으로 받을 수 있습니다. 이 경우 기본 이미지 태그는 `famical:local`이며 실행 중인 서버 버전은 `/api/version`에서 확인합니다.
 
 ## C. 새 소스 폴더 준비
 
 1. File Station에서 `docker` 공유 폴더 아래에 **`famical`** 폴더를 만듭니다.
-2. ZIP을 압축 해제합니다. ZIP 내부의 `famical-main` **안에 있는 파일과 폴더**를 새 `famical` 폴더 안으로 복사합니다.
+2. ZIP을 풀고 `compose.yaml`과 `VERSION`이 들어 있는 폴더의 **내용물**을 새 `famical` 폴더 안으로 복사합니다.
 3. 다음 구조가 되어야 합니다. `famical/famical-main/compose.yaml`처럼 한 단계 안쪽에 넣지 않습니다.
 
 ```text
 docker/famical/
 ├── compose.yaml
+├── VERSION
 ├── Dockerfile
 ├── app.py
 ├── requirements.txt
@@ -49,7 +48,7 @@ docker/famical/
     └── 아이콘 파일들
 ```
 
-`Dockerfile`에 `2.2.2`, `compose.yaml`에 `image: famical:2.2.2`이 있는지 확인합니다.
+릴리스 ZIP의 경우 `compose.yaml`에 표시된 `image: famical:` 뒤의 번호가 `VERSION` 파일의 번호와 일치하는지 확인합니다.
 
 아래에서는 docker 공유 폴더가 `/volume1/docker`에 있는 것을 기준으로 씁니다. 다른 볼륨이면 Container Manager의 경로 선택 화면에서 실제 폴더를 선택하세요.
 
@@ -86,7 +85,7 @@ UTF-8 일반 텍스트로 저장하고, 파일명이 `initial-admin.env.txt`가 
 | 항목 | 값 |
 |---|---|
 | 컨테이너 이름 | `famical` |
-| 이미지 이름 | `famical:2.2.2` |
+| 릴리스 이미지 이름 | `famical:<VERSION 파일의 값>` |
 | 데이터 볼륨 | `famical-data` |
 | NAS 내부 연결 | `127.0.0.1:8090` |
 | 컨테이너 내부 포트 | `8000` |
@@ -130,18 +129,14 @@ UTF-8 일반 텍스트로 저장하고, 파일명이 `initial-admin.env.txt`가 
 
 ## G. 설치 버전 확인
 
-1. 달력 주소를 새로 열고 화면 하단에 **`달력 v2.2.2`**이 표시되는지 확인합니다. 로그인 전에도 표시됩니다.
+1. 달력 주소를 새로 열고 화면 하단의 **달력 v…** 번호가 설치한 `VERSION` 파일과 일치하는지 확인합니다. 로그인 전에도 표시됩니다.
 2. 다음 주소도 확인할 수 있습니다.
 
 ```text
 https://실제캘린더도메인/api/version
 ```
 
-정상 응답:
-
-```json
-{"version":"2.2.2"}
-```
+정상 응답에서는 JSON의 `version` 값에 같은 버전 번호가 표시됩니다.
 
 버전 표시가 없거나 `/api/version`이 404라면 다른 컨테이너나 이전 주소에 연결 중일 수 있습니다. 이 경우 재설치 대신 컨테이너 이름·이미지와 역방향 프록시의 대상 8090을 확인합니다.
 
@@ -207,4 +202,4 @@ SSH에서 실행하고 관리자 권한이 필요하다면 명령 앞에 `sudo`�
 
 서버가 정상 실행 중이면 [APK 다운로드](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-android-2.7.0.apk)에서 테스트 앱을 받아 삼성 기기에 설치할 수 있습니다. 앱 실행 → NAS 달력이 열리는 HTTPS 도메인 입력 → 기존 가족 계정 로그인 순서입니다. 서버·가족 계정을 새로 만들지 않습니다. APK 설치만으로 서버 소스가 바뀌지 않습니다.
 
-상세한 설치·사용·연결 조건은 [Android 안내](android/README.md)에 있습니다. iPhone은 기존 Safari 홈 화면 웹앱을 계속 사용합니다.
+상세한 설치·사용·연결 조건은 [Android 안내](https://github.com/6k5duh/famical/blob/main/android/README.md)에 있습니다. iPhone은 기존 Safari 홈 화면 웹앱을 계속 사용합니다.

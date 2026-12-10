@@ -1,0 +1,30 @@
+name: NAS source release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: nas-source-release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Package and publish NAS source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/package_nas.py "$RUNNER_TEMP"
+          version=$(cat VERSION)
+          file="famical-nas-${version}.zip"
+          cd "$RUNNER_TEMP"
+          sha256sum "$file" > SHA256SUMS
+          gh release create "nas-v${version}" "$file" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "달력 NAS v${version}" \
+            --notes "Synology Container Manager 설치·업데이트용 소스입니다. ZIP 안의 setupmanual.md를 참고하세요."

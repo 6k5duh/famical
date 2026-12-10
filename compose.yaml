@@ -1,7 +1,11 @@
 services:
   calendar:
-    build: .
-    image: famical:2.2.2
+    build:
+      context: .
+      target: "${FAMICAL_VERSION:+versioned}"
+      args:
+        FAMICAL_VERSION: "${FAMICAL_VERSION:-}"
+    image: famical:${FAMICAL_VERSION:-local}
     container_name: famical
     restart: unless-stopped
     ports:

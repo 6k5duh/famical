@@ -7,15 +7,16 @@ import calendar
 from korean_lunar_calendar import KoreanLunarCalendar
 from pathlib import Path
 from functools import wraps
+from threading import Lock
 from flask.sessions import SecureCookieSessionInterface
-from flask import Flask, request, session, jsonify, render_template, abort
+from flask import Flask, g, request, session, jsonify, render_template, abort
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import TooManyRequests
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from calendar_holidays import holidays_for_year
 
-APP_VERSION = '2.2.2'
+APP_VERSION = Path(__file__).with_name('VERSION').read_text(encoding='utf-8').strip()
 LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_ACCOUNT_IP_LIMIT = 10
 LOGIN_IP_LIMIT = 30
@@ -48,6 +49,10 @@ if not keyfile.exists():
     except FileExistsError: pass
 REMEMBER_DAYS = 90
 NORMAL_DAYS = 7
+SESSION_CLEANUP_INTERVAL = 3600
+SESSION_CLEANUP_BATCH = 256
+_next_session_cleanup = 0.0
+_session_cleanup_lock = Lock()
 
 
 class CalendarSessionInterface(SecureCookieSessionInterface):
@@ -85,6 +90,7 @@ DROP TABLE IF EXISTS attempts;''')
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         expires_at INTEGER NOT NULL
     )""")
+    c.execute('CREATE INDEX IF NOT EXISTS device_sessions_expiry ON device_sessions(expires_at)')
     c.execute('BEGIN IMMEDIATE')
     existing={r[1] for r in c.execute('PRAGMA table_info(events)')}
     for name, definition in [('calendar_type', "TEXT NOT NULL DEFAULT 'solar'"), ('annual', 'INTEGER NOT NULL DEFAULT 0'), ('leap', 'INTEGER NOT NULL DEFAULT 0'), ('end_day', "TEXT NOT NULL DEFAULT ''"), ('visibility', "TEXT NOT NULL DEFAULT 'shared'"), ('color', "TEXT NOT NULL DEFAULT 'sage'")]:
@@ -136,24 +142,52 @@ def forget_device(connection):
         connection.execute('DELETE FROM device_sessions WHERE digest=?', (session_digest(token),))
 
 
+def prune_expired_sessions():
+    # At most one sweep per worker per interval, even when requests arrive together.
+    global _next_session_cleanup
+    now = time.monotonic()
+    if now < _next_session_cleanup:
+        return
+    with _session_cleanup_lock:
+        if now < _next_session_cleanup:
+            return
+        _next_session_cleanup = now + SESSION_CLEANUP_INTERVAL
+    try:
+        with db() as connection:
+            connection.execute('PRAGMA busy_timeout=0')
+            connection.execute('''DELETE FROM device_sessions WHERE rowid IN (
+                SELECT rowid FROM device_sessions WHERE expires_at<=? ORDER BY expires_at LIMIT ?
+            )''', (time.time(), SESSION_CLEANUP_BATCH))
+    except sqlite3.OperationalError:
+        # Expiry is enforced on every lookup. Maintenance can wait for the next sweep.
+        app.logger.warning('Could not clean up expired device sessions', exc_info=True)
+
+
 @app.before_request
 def check_device_session():
-    if not request.path.startswith('/api/') or 'uid' not in session:
+    if not request.path.startswith('/api/'):
+        return
+    prune_expired_sessions()
+    g.current_user = None
+    if 'uid' not in session:
         return
     token = session.get('device')
     if token:
         with db() as connection:
-            active = connection.execute(
-                'SELECT 1 FROM device_sessions WHERE digest=? AND user_id=? AND expires_at>?',
+            profile = connection.execute(
+                '''SELECT u.id, u.username, u.name, u.admin, u.shift_team, u.shift_on
+                   FROM device_sessions AS s JOIN users AS u ON u.id=s.user_id
+                   WHERE s.digest=? AND s.user_id=? AND s.expires_at>?''',
                 (session_digest(token), session['uid'], time.time())
             ).fetchone()
-        if active:
+        if profile:
+            g.current_user = dict(profile)
             return
     session.clear()
 
 
 def user():
-    with db() as c: return c.execute('SELECT id, username, name, admin, shift_team, shift_on FROM users WHERE id=?',(session.get('uid'),)).fetchone()
+    return g.get('current_user')
 def required(fn):
     @wraps(fn)
     def inner(*a, **kw):
@@ -219,7 +253,8 @@ def preferences():
     if team not in ('A','B','none') or type(enabled) is not bool: abort(400)
     with db() as c:
         c.execute('UPDATE users SET shift_team=?,shift_on=? WHERE id=?',(team,int(enabled),session['uid']))
-    return jsonify(user=dict(user()))
+    g.current_user.update(shift_team=team, shift_on=int(enabled))
+    return jsonify(user=g.current_user)
 def login_client_ip():
     peer = request.environ.get('werkzeug.proxy_fix.orig', {}).get('REMOTE_ADDR')
     for candidate in (request.remote_addr, peer):
@@ -272,7 +307,6 @@ def login():
         if not c.execute('SELECT 1 FROM users WHERE id=? AND password=?', (u['id'], u['password'])).fetchone():
             abort(401)
         forget_device(c)
-        c.execute('DELETE FROM device_sessions WHERE expires_at<=?', (now,))
         token = secrets.token_urlsafe(32)
         lifetime_days = REMEMBER_DAYS if remember else NORMAL_DAYS
         expires_at = int(now) + lifetime_days * 86400

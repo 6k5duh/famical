@@ -1,20 +1,22 @@
-# 달력 v2.2.2 — 우리 가족 달력
+# 달력
+
+[현재 NAS 서버 버전](VERSION) · [NAS 배포 파일](https://github.com/6k5duh/famical/releases?q=nas-v)
 
 Synology DS920+에서 Docker로 실행하고, 갤럭시·iPhone 브라우저와 홈 화면 앱으로 함께 쓰는 가족 캘린더입니다.
 
 Windows와 Android는 네이티브 달력·기기 저장·오프라인 편집·재연결 동기화를 지원합니다. NAS 웹앱도 같은 계정과 일정으로 사용할 수 있습니다.
 
-[Windows 설치 파일과 안내](windows/README.md) · [Android APK와 안내](android/README.md)
+[Windows 설치 파일과 안내](https://github.com/6k5duh/famical/blob/main/windows/README.md) · [Android APK와 안내](https://github.com/6k5duh/famical/blob/main/android/README.md)
 
-기존 사용자는 NAS를 v2.2.2로 먼저 업데이트한 뒤 각 앱을 설치합니다. 기존 데이터 볼륨과 `initial-admin.env`를 유지하고 앱에서 첫 로그인·동기화를 진행하세요.
+기존 사용자는 NAS 서버를 먼저 업데이트한 뒤 각 앱을 설치합니다. 기존 데이터 볼륨과 `initial-admin.env`를 유지하고 앱에서 첫 로그인·동기화를 진행하세요.
 
 **처음 설치:** [Synology A to Z 설치 안내](setupmanual.md)
 
-**안드로이드 앱·위젯:** [APK 설치 및 사용 안내](android/README.md) · [앱 다운로드](https://github.com/6k5duh/famical/releases)
+**안드로이드 앱·위젯:** [APK 설치 및 사용 안내](https://github.com/6k5duh/famical/blob/main/android/README.md) · [앱 다운로드](https://github.com/6k5duh/famical/releases)
 
-**iPhone 앱·위젯 소스:** [iOS 설치·서명 조건 및 빌드 안내](ios/README.md) — 서명된 iPhone 설치 파일은 아직 제공하지 않습니다.
+**iPhone 앱·위젯 소스:** [iOS 설치·서명 조건 및 빌드 안내](https://github.com/6k5duh/famical/blob/main/ios/README.md) — 서명된 iPhone 설치 파일은 아직 제공하지 않습니다.
 
-현재 구성은 폴더 `docker/famical`, 이미지 `famical:2.2.2`, 컨테이너 `famical`, 데이터 볼륨 `famical-data`를 사용합니다. 이전 버전의 `family-calendar-data`는 자동으로 연결하지 않습니다. 기존 계정·일정을 유지하려면 볼륨을 별도로 이전해야 하며, 이 안내서는 새 설치 기준입니다.
+현재 구성은 폴더 `docker/famical`, 배포 이미지 `famical:<VERSION 파일의 값>`, 컨테이너 `famical`, 데이터 볼륨 `famical-data`를 사용합니다. 이전 버전의 `family-calendar-data`는 자동으로 연결하지 않습니다. 기존 계정·일정을 유지하려면 볼륨을 별도로 이전해야 하며, 이 안내서는 새 설치 기준입니다.
 
 ## 기능
 
@@ -39,6 +41,18 @@ docker compose up -d --build
 ```
 
 기본 연결은 NAS의 `127.0.0.1:8090`이며 HTTPS 역방향 프록시로 접속합니다. 자세한 DNS·인증서·로그인·가족 계정 생성 순서는 설치 안내를 참고하세요.
+
+### 이미지 버전과 배포 ZIP
+
+DSM용 릴리스 ZIP에는 `VERSION`에서 이미지 태그와 빌드 인자를 채운 `compose.yaml`이 포함됩니다. ZIP의 파일을 풀어 Container Manager에서 빌드하면 이미지 태그와 OCI 라벨 `org.opencontainers.image.version`이 앱의 버전과 일치합니다. [NAS 릴리스 목록](https://github.com/6k5duh/famical/releases?q=nas-v)
+
+Git 체크아웃에서 `docker compose up -d --build`를 그대로 실행하면 개발용 태그 `famical:local`이 붙습니다. 버전 태그와 라벨을 붙이려면 관리자 설정 파일을 준비하고 다음 명령을 실행합니다.
+
+```sh
+FAMICAL_VERSION="$(cat VERSION)" docker compose up -d --build
+```
+
+NAS 서버를 릴리스할 때는 루트의 `VERSION`을 수정한 뒤 `python scripts/package_nas.py /tmp/famical-dist`를 실행합니다. 출력된 `famical-nas-<버전>.zip`을 해당 버전의 GitHub Release에 첨부하세요. Windows 및 Android 앱 버전은 각 앱의 배포 기준을 따릅니다.
 
 ## 로컬 개발
 
@@ -69,7 +83,7 @@ node --test test_calendar_layout.mjs
 
 한국 음력은 1900~2050년을 지원하며, 해당 음력 날짜·윤달이 없는 해는 건너뜁니다. 기간 일정 양 끝에 같은 양력/음력 기준과 윤달 여부를 적용합니다. 반복 일정 수정·삭제는 시리즈 전체에 적용합니다. 웹 계정 관리는 목록 조회·신규 생성 기능입니다. 알림·오프라인 편집·공휴일 자동 표시는 포함하지 않습니다.
 
-## 웹 v2.2.2
+## 웹 기능
 
 로그인 실패 횟수는 최근 15분 동안 접속 IP와 계정 조합별로 10회, 같은 IP의 모든 계정을 합해 30회까지 허용합니다. DSM 역방향 프록시 설정과 업데이트 절차는 [설치 안내](setupmanual.md#f-외부-도메인과-https-연결)를 참고하세요.
 
@@ -79,4 +93,4 @@ node --test test_calendar_layout.mjs
 
 일반 웹은 기존 가족·공유 기본값을 유지합니다. `/?view=desktop`은 상단 제목을 숨기고 한 화면에 달력을 맞추는 어두운 달력 전용 보기입니다. Android의 SMS 자동 등록·약칭은 앱에서 처리하고 생성된 일정을 웹에서도 동기화해 표시합니다. 웹브라우저 자체의 SMS 수신, Windows 트레이·창 위치 복원은 제공하지 않습니다.
 
-업데이트 시 기존 Container Manager 프로젝트의 소스와 이미지 버전을 교체하고 빌드·재생성하세요. 기존 데이터 볼륨·환경 설정·포트 연결은 유지합니다. `/api/version`에서 `2.2.2`를 확인하고 브라우저를 새로고침하세요. 자세한 절차는 [설치 안내](setupmanual.md#k-이후-업데이트와-데이터-관리)를 참고하세요.
+업데이트 시 기존 Container Manager 프로젝트의 소스를 교체하고 빌드·재생성하세요. 기존 데이터 볼륨·환경 설정·포트 연결은 유지합니다. `/api/version`이 [VERSION](VERSION) 파일과 일치하는지 확인하고 브라우저를 새로고침하세요. 자세한 절차는 [설치 안내](setupmanual.md#k-이후-업데이트와-데이터-관리)를 참고하세요.

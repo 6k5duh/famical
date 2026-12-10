@@ -306,11 +306,54 @@ class CalendarTest(unittest.TestCase):
   self.assertEqual(named(other),[])
 
  def test_version_identification(self):
+  version = Path(__file__).with_name('VERSION').read_text(encoding='utf-8').strip()
   c=self.app.test_client();r=c.get('/')
-  self.assertIn('달력 v2.2.2',r.text);self.assertIn('?v=2.2.2',r.text)
+  self.assertIn(f'달력 v{version}',r.text);self.assertIn(f'?v={version}',r.text)
   self.assertEqual(r.headers['Cache-Control'],'no-store')
-  self.assertEqual(r.headers['X-Famical-Version'],'2.2.2')
-  self.assertEqual(c.get('/api/version').json,{'version':'2.2.2'})
+  self.assertEqual(r.headers['X-Famical-Version'],version)
+  self.assertEqual(c.get('/api/version').json,{'version':version})
+
+ def test_session_uses_one_identity_query_per_request(self):
+  import sqlite3
+  from unittest.mock import patch
+  client,_ = self.client(1)
+  queries = []
+  connect = sqlite3.connect
+  def trace_connect(*args, **kwargs):
+   connection = connect(*args, **kwargs)
+   connection.set_trace_callback(queries.append)
+   return connection
+  with patch.object(sqlite3, 'connect', side_effect=trace_connect):
+   self.assertEqual(client.get('/api/native-sync').json['user']['username'], 'user1')
+   reads = [q.lower() for q in queries if q.lstrip().lower().startswith('select')]
+   identity = [q for q in reads if 'device_sessions' in q or 'from users' in q]
+   self.assertEqual(len(identity), 1)
+   self.assertIn('device_sessions', identity[0])
+   self.assertIn('users', identity[0])
+   queries.clear()
+   self.assertIsNone(self.app.test_client().get('/api/me').json['user'])
+   self.assertFalse(any(q.lstrip().lower().startswith('select') for q in queries))
+
+ def test_session_cleanup_without_login(self):
+  import time
+  from unittest.mock import patch
+  client,_ = self.client(3)
+  with self.m.db() as c:
+   uid = c.execute("SELECT id FROM users WHERE username='user3'").fetchone()[0]
+   c.executemany('INSERT INTO device_sessions VALUES(?,?,?)',
+                 [(f'test-expired-{i}', uid, 1) for i in range(3)])
+  def remaining():
+   with self.m.db() as c:
+    return c.execute("SELECT count(*) FROM device_sessions WHERE digest LIKE 'test-expired-%'").fetchone()[0]
+  with patch.object(self.m,'_next_session_cleanup',0), patch.object(self.m,'SESSION_CLEANUP_BATCH',2):
+   self.assertEqual(client.get('/api/me').json['user']['id'],uid)
+   self.assertEqual(remaining(),1)
+   self.app.test_client().get('/api/version')
+   self.assertEqual(remaining(),1)
+   with patch('time.monotonic',return_value=time.monotonic()+self.m.SESSION_CLEANUP_INTERVAL+1):
+    self.app.test_client().get('/api/version')
+    self.assertEqual(remaining(),0)
+   self.assertEqual(client.get('/api/me').json['user']['id'],uid)
 
  def test_account_shift_preferences_survive_login_and_other_devices(self):
   owner,h=self.client(2)
