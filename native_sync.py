@@ -14,17 +14,6 @@ def revision(event):
 
 
 def register_native_sync(app, db, required, user, write_event):
-    with db() as connection:
-        connection.execute('''CREATE TABLE IF NOT EXISTS native_receipts(
-            owner INTEGER NOT NULL REFERENCES users(id), operation TEXT NOT NULL,
-            digest TEXT NOT NULL, event_id INTEGER,
-            PRIMARY KEY(owner, operation))''')
-
-        connection.execute('''CREATE TABLE IF NOT EXISTS native_creations(
-            owner INTEGER NOT NULL REFERENCES users(id), creation_key TEXT NOT NULL,
-            event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
-            PRIMARY KEY(owner, creation_key))''')
-
     def output(row):
         if row is None:
             return None

@@ -18,19 +18,6 @@ def revision(event):
 
 
 def register_sync(app, db, required, calendar_date, event_spans, next_event_id):
-    with db() as c:
-        c.executescript('''
-CREATE TABLE IF NOT EXISTS calendar_connections (
- owner INTEGER PRIMARY KEY REFERENCES users(id), connection TEXT NOT NULL,
- label TEXT NOT NULL, visibility TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS calendar_links (
- owner INTEGER NOT NULL REFERENCES users(id), connection TEXT NOT NULL,
- external_key TEXT NOT NULL, event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
- mode TEXT NOT NULL, projection_day TEXT NOT NULL DEFAULT '',
- native_hash TEXT NOT NULL, server_revision TEXT NOT NULL,
- PRIMARY KEY(owner,connection,external_key));
-''')
-
     def connection(c):
         token=request.args.get('connection') if request.method=='GET' else (request.get_json() or {}).get('connection')
         row=c.execute('SELECT * FROM calendar_connections WHERE owner=? AND connection=?',

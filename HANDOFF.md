@@ -17,7 +17,10 @@ Windows의 기존 `famical-windows-2.2.1-x64.zip`과 9pt 수정본은 파일명�
 | 작업 | 시작할 파일 |
 | --- | --- |
 | 웹 화면과 월간 일정 배치 | [HTML](templates/index.html), [화면 동작](static/app.js), [일정 막대 배치](static/calendar-layout.mjs), [기본 스타일](static/style.css), [데스크톱 스타일](static/desktop.css) |
-| NAS 계정·조회 권한·저장·동기화 | [Flask 앱](app.py), [네이티브 동기화 API](native_sync.py), [휴대전화 캘린더 연동 API](calendar_sync.py) |
+| NAS 앱 초기화 | [Flask 팩토리](app.py) |
+| NAS 계정·세션·권한 | [인증](server/auth.py) |
+| NAS SQLite 스키마·마이그레이션 | [데이터베이스](server/database.py) |
+| NAS 날짜 계산·일정·동기화 | [일정 API](server/events.py), [네이티브 동기화 API](native_sync.py), [휴대전화 캘린더 연동 API](calendar_sync.py) |
 | 공휴일·2027년 회사 휴무 | [공휴일 규칙](calendar_holidays.py), [네이티브용 달력 데이터 생성](native/build_calendar.py) |
 | Windows 달력·간편 입력·트레이 | [달력 화면](windows/Native/CalendarView.cs), [기간 선택기](windows/Native/DateRangePicker.cs), [트레이와 창](windows/Program.cs), [오프라인 저장](windows/Native/NativeStore.cs) |
 | Android 달력·화면 모드·위젯 | [메인 화면](android/app/src/main/java/org/famical/calendar/MainActivity.java), [월간 화면](android/app/src/main/java/org/famical/calendar/NativeMonthView.java), [테마 리소스](android/app/src/main/res), [위젯](android/app/src/main/java/org/famical/calendar/CalendarWidget.java) |

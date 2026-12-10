@@ -12,7 +12,7 @@ NAS_FILES = [
     "VERSION", "compose.yaml", "Dockerfile", ".dockerignore", "setupmanual.md",
     "README.md", "initial-admin.env.example", "requirements.txt", "app.py",
     "native_sync.py", "calendar_sync.py", "calendar_holidays.py",
-    "templates", "static",
+    "templates", "static", "server",
 ]
 
 
