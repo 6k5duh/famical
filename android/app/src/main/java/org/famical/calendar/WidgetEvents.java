@@ -11,37 +11,71 @@ import java.util.List;
 
 final class WidgetEvents {
     static final class Snapshot {
-        final String monthEvents, todayLines;
-        Snapshot(String monthEvents,String todayLines) { this.monthEvents=monthEvents;this.todayLines=todayLines; }
+        final String monthEvents, todayLines, workLines, offLines;
+        Snapshot(String monthEvents,String todayLines,String workLines,String offLines) {
+            this.monthEvents=monthEvents;this.todayLines=todayLines;
+            this.workLines=workLines;this.offLines=offLines;
+        }
     }
     static Snapshot parse(String body,LocalDate today,boolean includePrivate) throws JSONException {
-        JSONArray response=new JSONArray(body), visible=new JSONArray();List<String> lines=new ArrayList<>();
+        return parse(body,today,includePrivate,false);
+    }
+    /**
+     * With {@code autoSwitch} the snapshot also carries two today-line sets so the widget can
+     * flip at the shift boundary from cache alone: work hours show work+family, off hours show
+     * personal+family. Personal events are only ever included when autoSwitch is on (the user
+     * opted in to seeing them on the home screen after work); private family/work events still
+     * require {@code includePrivate}.
+     */
+    static Snapshot parse(String body,LocalDate today,boolean includePrivate,boolean autoSwitch) throws JSONException {
+        JSONArray response=new JSONArray(body), visible=new JSONArray();
+        List<String> lines=new ArrayList<>(), workLines=new ArrayList<>(), offLines=new ArrayList<>();
         for(int i=0;i<response.length();i++) {
             JSONObject event=response.getJSONObject(i);
-            if ("personal".equals(event.optString("category"))) continue;
+            String category=event.optString("category","family");
             boolean personal="private".equals(event.optString("visibility","shared"));
-            if(personal&&!includePrivate)continue;
+            boolean legacy=!"personal".equals(category)&&(!personal||includePrivate);
+            boolean atWork=autoSwitch&&("work".equals(category)||"family".equals(category))
+                    &&(!personal||includePrivate);
+            boolean offWork=autoSwitch&&("personal".equals(category)||"family".equals(category))
+                    &&("personal".equals(category)||!personal||includePrivate);
+            if(!legacy&&!atWork&&!offWork)continue;
             String start=event.optString("day",""),end=event.optString("end_day",start);
             if(end.isEmpty())end=start;
             try { if(LocalDate.parse(end).isBefore(LocalDate.parse(start)))continue; }
             catch(java.time.format.DateTimeParseException invalid){continue;}
-            // Cache only date/color/visibility metadata for the full-month markers.
+            // Cache only date/color/visibility/category metadata for the full-month markers.
             JSONObject marker=new JSONObject().put("day",start).put("end_day",end)
-                    .put("color",event.optString("color","sage")).put("visibility",personal?"private":"shared");
+                    .put("color",event.optString("color","sage")).put("visibility",personal?"private":"shared")
+                    .put("category",category);
             visible.put(marker);
-            if(lines.size()<3&&WidgetSummary.occursToday(start,end,today)) {
-                String time=event.optString("clock","");lines.add((time.isEmpty()?"종일":time)+"  "+event.optString("title","일정"));
+            if(WidgetSummary.occursToday(start,end,today)) {
+                String time=event.optString("clock","");
+                String line=(time.isEmpty()?"종일":time)+"  "+event.optString("title","일정");
+                if(legacy&&lines.size()<3)lines.add(line);
+                if(atWork&&workLines.size()<3)workLines.add(line);
+                if(offWork&&offLines.size()<3)offLines.add(line);
             }
         }
-        return new Snapshot(visible.toString(),lines.isEmpty()?"오늘 표시할 일정이 없습니다":String.join("\n",lines));
+        return new Snapshot(visible.toString(),join(lines),join(workLines),join(offLines));
+    }
+    private static String join(List<String> lines) {
+        return lines.isEmpty()?"오늘 표시할 일정이 없습니다":String.join("\n",lines);
     }
     static List<List<Integer>> monthColors(String metadata,YearMonth month,boolean includePrivate) {
+        return monthColors(metadata,month,includePrivate,false,false);
+    }
+    static List<List<Integer>> monthColors(String metadata,YearMonth month,boolean includePrivate,
+                                           boolean autoSwitch,boolean workTime) {
         List<List<Integer>> result=new ArrayList<>();for(int i=0;i<=month.lengthOfMonth();i++)result.add(new ArrayList<>(3));
         try {
             JSONArray events=new JSONArray(metadata);
             for(int i=0;i<events.length();i++) {
                 JSONObject event=events.getJSONObject(i);
-                if("private".equals(event.optString("visibility"))&&!includePrivate)continue;
+                String category=event.optString("category","family");
+                if(autoSwitch&&(workTime?"personal".equals(category):"work".equals(category)))continue;
+                boolean personalMarker=autoSwitch&&!workTime&&"personal".equals(category);
+                if("private".equals(event.optString("visibility"))&&!includePrivate&&!personalMarker)continue;
                 LocalDate start,end;
                 try { start=LocalDate.parse(event.getString("day"));end=LocalDate.parse(event.optString("end_day",event.getString("day"))); }
                 catch(java.time.format.DateTimeParseException invalid){continue;}

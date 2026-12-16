@@ -8,6 +8,7 @@ import android.view.View;
 import android.util.TypedValue;
 import android.widget.RemoteViews;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -32,12 +33,16 @@ final class WidgetRenderer {
         views.setInt(R.id.widget_title,"setMaxLines",2);
         views.setTextColor(R.id.weekday_6, 0xff8ac4ff);
         String shift=WidgetSummary.shift(today,team,enabled);
+        boolean autoSwitch=p.getBoolean("widget_auto_switch",false);
+        boolean workTime=WidgetSummary.isWorkTime(LocalDateTime.now(),team,enabled,
+                date -> !NativeCalendar.get(context).holiday(date).isEmpty());
+        if(autoSwitch) shift=(shift.isEmpty()?"":shift+" · ")+(workTime?"회사+가족":"개인+가족");
         views.setTextViewText(R.id.widget_shift,shift);
         views.setViewVisibility(R.id.widget_shift,!current||shift.isEmpty()||height<280?View.GONE:View.VISIBLE);
         int first=month.atDay(1).getDayOfWeek().getValue()%7;
         int length=month.lengthOfMonth();int rows=(first+length+6)/7;
         for(int row=0;row<6;row++) views.setViewVisibility(ROWS[row],row<rows?View.VISIBLE:View.GONE);
-        java.util.List<java.util.List<Integer>> monthColors=WidgetEvents.monthColors(metadata,month,p.getBoolean("widget_private",false));
+        java.util.List<java.util.List<Integer>> monthColors=WidgetEvents.monthColors(metadata,month,p.getBoolean("widget_private",false),autoSwitch,workTime);
         for(int i=0;i<42;i++) {
             int day=i-first+1;boolean active=day>=1&&day<=length;
             views.setViewVisibility(CELLS[i],active?View.VISIBLE:View.INVISIBLE);
@@ -59,7 +64,10 @@ final class WidgetRenderer {
                 }
             }
         }
-        String lines=today.toString().equals(p.getString("widget_day",""))?p.getString("widget_lines",""):"앱에서 로그인 후 갱신해 주세요";
+        String lines;
+        if(!today.toString().equals(p.getString("widget_day",""))) lines="앱에서 로그인 후 갱신해 주세요";
+        else if(autoSwitch) lines=p.getString(workTime?"widget_lines_work":"widget_lines_off","위젯을 갱신해 주세요");
+        else lines=p.getString("widget_lines","");
         views.setTextViewText(R.id.widget_events,lines);
         views.setViewVisibility(R.id.widget_events,!current||height<280||(height<330&&rows==6)?View.GONE:View.VISIBLE);
         views.setInt(R.id.widget_events,"setMaxLines",height<300?1:3);

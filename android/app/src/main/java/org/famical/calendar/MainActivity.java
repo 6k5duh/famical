@@ -939,6 +939,15 @@ public class MainActivity extends Activity {
           cacheWidget();
         });
     panel.addView(privateEvents);
+    CheckBox autoSwitch = new CheckBox(this);
+    autoSwitch.setText("위젯 근무시간 자동 전환 (근무 중 회사+가족, 퇴근 후 개인+가족)");
+    autoSwitch.setChecked(preferences.getBoolean("widget_auto_switch", false));
+    autoSwitch.setOnCheckedChangeListener(
+        (b, on) -> {
+          preferences.edit().putBoolean("widget_auto_switch", on).apply();
+          cacheWidget();
+        });
+    panel.addView(autoSwitch);
     EditText address = field(panel, "서버 주소", server, false);
     panel.addView(
         action(
@@ -969,6 +978,7 @@ public class MainActivity extends Activity {
 
   private void cacheWidget() {
     store.updateWidget();
+    CalendarWidget.refreshAll(this);
   }
 
   private int dp(int value) {
