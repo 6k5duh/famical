@@ -140,6 +140,21 @@ public class WidgetRendererTest {
         assertEquals("[]", snapshot.monthEvents);
         assertFalse(snapshot.todayLines.contains("작성자 전용"));
     }
+    @Test public void autoSwitchSplitsWorkAndPersonalLinesAndMarkers() throws Exception {
+        org.json.JSONArray response=new org.json.JSONArray()
+            .put(new org.json.JSONObject().put("day","2026-11-17").put("title","가족 식사").put("category","family"))
+            .put(new org.json.JSONObject().put("day","2026-11-17").put("title","회사 회의").put("category","work"))
+            .put(new org.json.JSONObject().put("day","2026-11-17").put("title","개인 약속").put("category","personal").put("visibility","private"))
+            .put(new org.json.JSONObject().put("day","2026-11-17").put("title","비공개 가족").put("category","family").put("visibility","private"));
+        WidgetEvents.Snapshot snapshot=WidgetEvents.parse(response.toString(),LocalDate.of(2026,11,17),false,true);
+        assertTrue(snapshot.workLines.contains("가족 식사"));assertTrue(snapshot.workLines.contains("회사 회의"));
+        assertFalse(snapshot.workLines.contains("개인 약속"));assertFalse(snapshot.workLines.contains("비공개 가족"));
+        assertTrue(snapshot.offLines.contains("가족 식사"));assertTrue(snapshot.offLines.contains("개인 약속"));
+        assertFalse(snapshot.offLines.contains("회사 회의"));assertFalse(snapshot.offLines.contains("비공개 가족"));
+        assertEquals(2,WidgetEvents.monthColors(snapshot.monthEvents,java.time.YearMonth.of(2026,11),false,true,true).get(17).size());
+        assertEquals(2,WidgetEvents.monthColors(snapshot.monthEvents,java.time.YearMonth.of(2026,11),false,true,false).get(17).size());
+        assertFalse(snapshot.todayLines.contains("개인 약속"));
+    }
     @Test public void crossMonthRangeIsClampedToDisplayedMonth() throws Exception {
         WidgetEvents.Snapshot snapshot=WidgetEvents.parse("[{\"day\":\"2026-10-30\",\"end_day\":\"2026-11-02\",\"title\":\"range\"}]",LocalDate.of(2026,11,17),false);
         java.util.List<java.util.List<Integer>> colors=WidgetEvents.monthColors(snapshot.monthEvents,java.time.YearMonth.of(2026,11),false);

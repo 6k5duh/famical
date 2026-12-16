@@ -470,7 +470,10 @@ class NativeStore extends SQLiteOpenHelper {
         }
       }
     return WidgetEvents.parse(
-        projected.toString(), today, prefs.getBoolean("widget_private", false));
+        projected.toString(),
+        today,
+        prefs.getBoolean("widget_private", false),
+        prefs.getBoolean("widget_auto_switch", false));
   }
 
   void updateWidget() {
@@ -484,6 +487,8 @@ class NativeStore extends SQLiteOpenHelper {
       prefs
           .edit()
           .putString("widget_lines", snapshot.todayLines)
+          .putString("widget_lines_work", snapshot.workLines)
+          .putString("widget_lines_off", snapshot.offLines)
           .putString("widget_day", today.toString())
           .putString("widget_month_events", snapshot.monthEvents)
           .putString("widget_month", month.toString())
@@ -521,6 +526,8 @@ class NativeStore extends SQLiteOpenHelper {
               .edit()
               .putBoolean("sync_enabled", false)
               .remove("widget_lines")
+              .remove("widget_lines_work")
+              .remove("widget_lines_off")
               .remove("widget_month_events")
               .remove("widget_day")
               .remove("widget_month")

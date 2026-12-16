@@ -1,5 +1,7 @@
 package org.famical.calendar;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
@@ -14,6 +16,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -63,6 +67,7 @@ public class CalendarWidget extends AppWidgetProvider {
     }
     private static void refresh(Context original,android.content.BroadcastReceiver.PendingResult pending) {
         Context context=original.getApplicationContext();SharedPreferences p=context.getSharedPreferences("famical",Context.MODE_PRIVATE);
+        scheduleBoundary(context,p);
         NativeStore nativeStore=NativeStore.get(context);
         if(nativeStore.view().optJSONObject("user")!=null) {
             WORK.execute(()->{try{nativeStore.updateWidget();nativeStore.sync();}finally{if(pending!=null)pending.finish();}});
@@ -73,13 +78,14 @@ public class CalendarWidget extends AppWidgetProvider {
         catch(RuntimeException e) { cookie=null; }
         String session=cookie==null?"":cookie;String fingerprint=hash(server+"\n"+session);
         boolean includePrivate=p.getBoolean("widget_private",false);
-        if(!fingerprint.equals(p.getString("widget_session",""))) p.edit().remove("widget_lines").remove("widget_day").remove("widget_time").remove("widget_month_events").remove("widget_month").putString("widget_session",fingerprint).apply();
+        boolean autoSwitch=p.getBoolean("widget_auto_switch",false);
+        if(!fingerprint.equals(p.getString("widget_session",""))) p.edit().remove("widget_lines").remove("widget_lines_work").remove("widget_lines_off").remove("widget_day").remove("widget_time").remove("widget_month_events").remove("widget_month").putString("widget_session",fingerprint).apply();
         render(context,"갱신 중");
         if(server.isEmpty() || session.isEmpty()) {
             clear(p);render(context,"앱에서 서버 설정·로그인해 주세요");if(pending!=null)pending.finish();return;
         }
         WORK.execute(()->{
-            String status;String lines=null,monthEvents=null;LocalDate today=LocalDate.now();
+            String status;String lines=null,workLines=null,offLines=null,monthEvents=null;LocalDate today=LocalDate.now();
             try {
                 String origin=ServerAddress.normalize(server);
                 CalendarApi accountApi=new CalendarApi(origin,session,()->origin.equals(p.getString("server",""))&&session.equals(CookieManager.getInstance().getCookie(origin)));
@@ -97,20 +103,20 @@ public class CalendarWidget extends AppWidgetProvider {
                         java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();
                         byte[] bytes=new byte[4096];int count;try(java.io.InputStream in=conn.getInputStream()){while((count=in.read(bytes))!=-1){buffer.write(bytes,0,count);if(buffer.size()>2_000_000)throw new java.io.IOException("Response too large");}}
                         String body=buffer.toString("UTF-8");
-                        WidgetEvents.Snapshot snapshot=WidgetEvents.parse(body,today,includePrivate);
-                        lines=snapshot.todayLines;monthEvents=snapshot.monthEvents;
+                        WidgetEvents.Snapshot snapshot=WidgetEvents.parse(body,today,includePrivate,autoSwitch);
+                        lines=snapshot.todayLines;workLines=snapshot.workLines;offLines=snapshot.offLines;monthEvents=snapshot.monthEvents;
                         status=java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))+" 갱신";
                     }
                 } finally { conn.disconnect(); }
             } catch(Exception e) { status="연결 실패 · 마지막 갱신 내용"; }
-            String result=lines,markers=monthEvents,message=status;
+            String result=lines,resultWork=workLines,resultOff=offLines,markers=monthEvents,message=status;
             MAIN.post(()->{
                 String current=p.getString("server","");String currentCookie;
                 try { currentCookie=current.isEmpty()?"":CookieManager.getInstance().getCookie(current); }catch(RuntimeException e){currentCookie="";}
-                if(includePrivate==p.getBoolean("widget_private",false) && fingerprint.equals(hash(current+"\n"+(currentCookie==null?"":currentCookie)))) {
+                if(includePrivate==p.getBoolean("widget_private",false) && autoSwitch==p.getBoolean("widget_auto_switch",false) && fingerprint.equals(hash(current+"\n"+(currentCookie==null?"":currentCookie)))) {
                     if(result!=null) {
                         if(result.isEmpty()) clear(p);
-                        else p.edit().putString("widget_lines",result).putString("widget_day",today.toString()).putString("widget_time",message).putString("widget_month_events",markers==null?"[]":markers).putString("widget_month",YearMonth.from(today).toString()).apply();
+                        else p.edit().putString("widget_lines",result).putString("widget_lines_work",resultWork==null?"":resultWork).putString("widget_lines_off",resultOff==null?"":resultOff).putString("widget_day",today.toString()).putString("widget_time",message).putString("widget_month_events",markers==null?"[]":markers).putString("widget_month",YearMonth.from(today).toString()).apply();
                     }
                     render(context,message);
                 }
@@ -118,7 +124,19 @@ public class CalendarWidget extends AppWidgetProvider {
             });
         });
     }
-    private static void clear(SharedPreferences p) { p.edit().remove("widget_lines").remove("widget_day").remove("widget_time").remove("widget_month_events").remove("widget_month").apply(); }
+    /** Wake the widget at the next 00:35/07:10/15:55 switch boundary while auto-switch is on. */
+    static void scheduleBoundary(Context context,SharedPreferences p) {
+        AlarmManager alarms=(AlarmManager)context.getSystemService(Context.ALARM_SERVICE);
+        if(alarms==null)return;
+        Intent intent=new Intent(context,CalendarWidget.class).setAction(REFRESH);
+        PendingIntent pending=PendingIntent.getBroadcast(context,1,intent,
+                PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        if(!p.getBoolean("widget_auto_switch",false)) { alarms.cancel(pending); return; }
+        long at=WidgetSummary.nextBoundary(LocalDateTime.now())
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pending);
+    }
+    private static void clear(SharedPreferences p) { p.edit().remove("widget_lines").remove("widget_lines_work").remove("widget_lines_off").remove("widget_day").remove("widget_time").remove("widget_month_events").remove("widget_month").apply(); }
     private static String hash(String text) {
         try { byte[] bytes=MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(Locale.ROOT,"%02x",b));return s.toString(); }
         catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
