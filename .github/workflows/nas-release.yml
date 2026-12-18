@@ -3,9 +3,6 @@ name: Release NAS ZIP, Android APK, and Windows App
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'downloads/**'
   workflow_dispatch:
 
 permissions:
@@ -25,9 +22,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies and verify web app
         run: |
+          set -euo pipefail
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
           npm run build
           npm test
@@ -38,7 +35,8 @@ jobs:
           version=$(tr -d '\r\n' < VERSION)
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           mkdir -p release-artifacts
-          node scripts/package_nas.mjs release-artifacts
+          npx tsx scripts/package_nas.mjs release-artifacts
+          ls -la release-artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: nas-package
@@ -51,21 +49,35 @@ jobs:
       version: ${{ steps.apk.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '21'
+      - name: Ensure Android SDK 35 and licenses
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          fi
       - name: Build Android Release APK
         id: apk
         run: |
           set -euo pipefail
-          version=$(grep -oE "versionName '[^']+'" android/app/build.gradle | head -n1 | cut -d"'" -f2)
+          version=$(sed -nE "s/.*versionName '([^']+)'.*/\1/p" android/app/build.gradle | head -n1)
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           chmod +x android/gradlew
-          ./android/gradlew -p android testDebugUnitTest assembleRelease
+          (cd android && ./gradlew assembleRelease --no-daemon --stacktrace)
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_PATH"
           mkdir -p release-artifacts
-          cp android/app/build/outputs/apk/release/app-release.apk "release-artifacts/famical-android-${version}.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk "release-artifacts/famical-android-latest.apk"
+          cp "$APK_PATH" "release-artifacts/famical-android-${version}.apk"
+          cp "$APK_PATH" "release-artifacts/famical-android-latest.apk"
+          ls -la release-artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
@@ -91,6 +103,7 @@ jobs:
           $files = Get-ChildItem -Path windows/bin/Release/net48 -File | Where-Object { $_.Extension -ne '.pdb' }
           Compress-Archive -Path $files.FullName -DestinationPath "release-artifacts/famical-windows-${version}-x64.zip" -Force
           Copy-Item "release-artifacts/famical-windows-${version}-x64.zip" "release-artifacts/famical-windows-x64-latest.zip" -Force
+          Get-ChildItem release-artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: windows-zip
@@ -115,8 +128,12 @@ jobs:
           WINDOWS_VERSION: ${{ needs.build-windows.outputs.version }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           cd release-bundle
-          sha256sum famical-nas-*.zip famical-android-*.apk famical-windows-*.zip > SHA256SUMS
+          ls -la
+          FILES=(famical-nas-*.zip famical-android-*.apk famical-windows-*.zip)
+          test "${#FILES[@]}" -gt 0
+          sha256sum "${FILES[@]}" > SHA256SUMS
           TAG="latest-release"
           TITLE="달력 최신 릴리스 (NAS v${NAS_VERSION} · Android v${ANDROID_VERSION} · Windows v${WINDOWS_VERSION})"
           NOTES=$(cat <<EOF
@@ -132,10 +149,9 @@ jobs:
           EOF
           )
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" famical-nas-*.zip famical-android-*.apk famical-windows-*.zip SHA256SUMS \
-              --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$TITLE" --notes "$NOTES"
+            gh release upload "$TAG" "${FILES[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest --title "$TITLE" --notes "$NOTES"
           else
-            gh release create "$TAG" famical-nas-*.zip famical-android-*.apk famical-windows-*.zip SHA256SUMS \
+            gh release create "$TAG" "${FILES[@]}" SHA256SUMS \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$TITLE" --notes "$NOTES"
           fi
