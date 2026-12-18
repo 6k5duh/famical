@@ -6,14 +6,5 @@
         <item name="android:statusBarColor">@color/calendar_screen</item>
         <item name="android:navigationBarColor">@color/calendar_screen</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:alertDialogTheme">@style/RoundedAlertDialog</item>
-        <item name="android:popupMenuStyle">@style/RoundedPopupMenu</item>
-    </style>
-    <style name="RoundedAlertDialog" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">@color/calendar_accent</item>
-        <item name="android:windowBackground">@drawable/bg_dialog_rounded</item>
-    </style>
-    <style name="RoundedPopupMenu" parent="android:style/Widget.Material.PopupMenu">
-        <item name="android:popupBackground">@drawable/bg_popup_rounded</item>
     </style>
 </resources>

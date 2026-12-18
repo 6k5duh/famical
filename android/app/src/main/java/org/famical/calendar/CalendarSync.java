@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.webkit.CookieManager;
 import org.json.*;
 import java.time.*;
 import java.util.*;
@@ -40,7 +41,7 @@ final class CalendarSync {
         SharedPreferences p=context.getSharedPreferences("famical",0);String server=p.getString("server","");
         String connection=p.getString("sync_connection","");
         return new CalendarApi(server,cookie,()->{
-            String current=SessionCookies.get(context,server);
+            String current=CookieManager.getInstance().getCookie(server);
             return server.equals(p.getString("server",""))&&Objects.equals(cookie,current)&&
                 (!mustBeEnabled||(p.getBoolean("sync_enabled",false)&&connection.equals(p.getString("sync_connection",""))));
         });

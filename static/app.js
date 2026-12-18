@@ -1,6 +1,7 @@
 import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs';
 const $ = id => document.getElementById(id);
-let csrf = '', me = null, events = [], lunar = {}, holidays = {}, cursor = new Date(), requestNo = 0, preferenceEpoch = 0, savingPreferences = false;
+let csrf = '', me = null, events = [], lunar = {}, holidays = {}, cursor = new Date(), requestNo = 0, preferenceEpoch = 0, savingPreferences = false, lastRenderSignature = '';
+const lunarCache = new Map(), holidaysCache = new Map(), eventsMonthCache = new Map();
 const key = 'familyCalendar.shift';
 let prefs = {on:true, team:'A'};
 // The account is authoritative; this mirror is read by the native widgets.
@@ -23,13 +24,38 @@ async function api(path, method='GET', body) {
   }
   return d;
 }
+function cachedStaticMonth(cache, endpoint, month) {
+  if (!cache.has(month)) {
+    const req = api(`${endpoint}?month=${month}`).catch(err => {
+      cache.delete(month);
+      throw err;
+    });
+    cache.set(month, req);
+  }
+  return cache.get(month);
+}
+async function fetchEventsMonth(month) {
+  const cached = eventsMonthCache.get(month);
+  const headers = {'Content-Type':'application/json','X-CSRF-Token':csrf};
+  if (cached?.etag) headers['If-None-Match'] = cached.etag;
+  const r = await fetch('/api/events?month='+month, {method:'GET', credentials:'same-origin', headers});
+  if (r.status === 304 && cached) return cached.data;
+  const d = await r.json();
+  if (!r.ok) {
+    if (r.status===401) { me=null; show(); }
+    throw Error(d.error || '요청에 실패했습니다.');
+  }
+  const etag = r.headers?.get?.('etag') || '';
+  if (etag) eventsMonthCache.set(month, {etag, data: d});
+  return d;
+}
 function say(s) { $('message').textContent=s; }
 function show() {
   $('membersButton').hidden=!me?.admin;
   $('login').hidden=!!me; $('calendar').hidden=!me;
   $('who').textContent=me ? `${me.name} 님` : '';
   if (!me) {
-    events=[]; $('grid').replaceChildren();
+    events=[]; lastRenderSignature=''; eventsMonthCache.clear(); $('grid').replaceChildren();
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   }
 }
@@ -49,7 +75,9 @@ async function load() {
   try {
     const [pages,account]=await Promise.all([
       Promise.all(months.map(value=>Promise.all([
-        api('events?month='+value),api('lunar?month='+value),api('holidays?month='+value)
+        fetchEventsMonth(value),
+        cachedStaticMonth(lunarCache,'lunar',value),
+        cachedStaticMonth(holidaysCache,'holidays',value)
       ]))),
       api('me')
     ]);
@@ -74,19 +102,31 @@ function shift(d) {
   return (prefs.team==='A' ? aNight : !aNight) ? 'night' : 'day';
 }
 function render() {
-  $('monthTitle').textContent=`${cursor.getFullYear()}년 ${cursor.getMonth()+1}월`;
-  $('legend').hidden=!prefs.on; $('team').disabled=savingPreferences||!prefs.on;
-  const grid=$('grid'); grid.replaceChildren();
+  const grid=$('grid');
   const y=cursor.getFullYear(), m=cursor.getMonth(), offset=new Date(y,m,1).getDay(), last=new Date(y,m+1,0).getDate();
+  const todayIso=iso(new Date());
+  const currentMonthPrefix=`${y}-${String(m+1).padStart(2,'0')}`;
+  const eventView=$('eventView').value || 'all';
   const category = $('categoryView').value || 'all';
+  const rowHeight = desktopEntry ? Math.floor(grid.clientHeight / Math.ceil((offset + last) / 7)) : 0;
+  const finePointer = typeof matchMedia === 'function' ? matchMedia('(pointer: fine)').matches : true;
+  const narrowDesktop = desktopEntry && typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+  const renderSignature = JSON.stringify([
+    y, m, todayIso, eventView, category, prefs.on, prefs.team, savingPreferences,
+    rowHeight, narrowDesktop, me?.id, events, lunar, holidays
+  ]);
+  if (renderSignature === lastRenderSignature) return;
+  lastRenderSignature = renderSignature;
+
+  $('monthTitle').textContent=`${y}년 ${m+1}월`;
+  $('legend').hidden=!prefs.on; $('team').disabled=savingPreferences||!prefs.on;
   const visible = events.filter(event =>
-    ((event.category !== 'personal' && $('eventView').value !== 'mine') || event.owner === me.id) &&
+    ((event.category !== 'personal' && eventView !== 'mine') || event.owner === me.id) &&
     (category === 'all' || event.category === category)
   );
-  const weekCount = Math.ceil((offset + last) / 7);
-  const rowHeight = desktopEntry ? Math.floor(grid.clientHeight / weekCount) : 0;
-  const headerHeight = desktopEntry && matchMedia('(max-width: 760px)').matches ? 54 : 42;
+  const headerHeight = narrowDesktop ? 54 : 42;
   if (desktopEntry) grid.classList.toggle('compact-weeks', rowHeight < 62);
+  const weeks = [];
   for (let base=0; base<offset+last; base+=7) {
     const dates=Array.from({length:7},(_,col)=>iso(new Date(y,m,base+col-offset+1)));
     const segments=layoutWeek(visible,dates);
@@ -108,7 +148,7 @@ function render() {
       if(outsideMonth) cell.classList.add('outside-month');
       if(col===6) cell.classList.add('saturday');
       if(col===0) cell.classList.add('weekend'); if(s) cell.classList.add(s);
-      if(stamp===iso(new Date())) cell.classList.add('today');
+      if(stamp===todayIso) cell.classList.add('today');
       const heading=document.createElement('div'); heading.className='date-heading';
       const num=document.createElement('span'); num.className='date'; num.textContent=day; heading.append(num);
       if(s) {
@@ -140,7 +180,7 @@ function render() {
       cell.append(detail);
       cell.tabIndex=0; cell.setAttribute('role','button');
       cell.setAttribute('aria-label',[`${d.getFullYear()}년 ${d.getMonth()+1}월 ${day}일`,reason,s && (s==='night'?'야간':'주간'),'일정 추가'].filter(Boolean).join(' '));
-      cell.onclick=e=>{if(e.target.closest('.date-heading') || !matchMedia('(pointer: fine)').matches) edit({day:stamp});};
+      cell.onclick=e=>{if(e.target.closest('.date-heading') || !finePointer) edit({day:stamp});};
       cell.ondblclick=()=>{if(!$('editor').open) edit({day:stamp}, true);};
       cell.onkeydown=e=>{if(e.target===cell&&(e.key==='Enter'||e.key===' ')){e.preventDefault();edit({day:stamp});}};
       week.append(cell);
@@ -166,7 +206,7 @@ function render() {
       b.style.gridColumn=`${segment.startColumn+1} / ${segment.endColumn+2}`;
       b.style.gridRow=String(segment.lane+2);
       const spanDates=dates.slice(segment.startColumn,segment.endColumn+1);
-      const currentColumns=spanDates.map(date=>date.slice(0,7)===iso(cursor).slice(0,7));
+      const currentColumns=spanDates.map(date=>date.slice(0,7)===currentMonthPrefix);
       const firstCurrent=currentColumns.indexOf(true), lastCurrent=currentColumns.lastIndexOf(true);
       if(firstCurrent<0) b.classList.add('outside-month');
       else if(firstCurrent>0 || lastCurrent<spanDates.length-1) {
@@ -194,8 +234,9 @@ function render() {
       b.title=`${categoryLabel} · ${ev.title}${segment.progress ? ' ' + segment.progress : ''} · ${ev.occurrence_start || ev.day} ~ ${ev.occurrence_end || ev.end_day} · ${ev.author}${ev.visibility==='private'?' · 나에게만':''}`;
       b.setAttribute('aria-label',b.title); b.onclick=()=>edit(ev); week.append(b);
     }
-    grid.append(week);
+    weeks.push(week);
   }
+  grid.replaceChildren(...weeks);
 }
 function showAgenda(day, items, reason) {
   const dialog = $('dayAgenda');
