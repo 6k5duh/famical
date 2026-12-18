@@ -1,5 +1,13 @@
 # 달력 다운로드
 
+## 최신 자동 릴리스 고정 링크 (GitHub Releases `latest`)
+
+- [NAS 웹앱 최신 ZIP 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-nas-latest.zip) · [설치 안내](../setupmanual.md)
+- [Android 최신 APK 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-android-latest.apk) · [Android 설치 안내](../android/README.md)
+- [Windows x64 최신 ZIP 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-windows-x64-latest.zip) · [Windows 설치 안내](../windows/README.md)
+
+## 기존 릴리스 직접 다운로드
+
 [Android v2.7.0 APK 다운로드](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-android-2.7.0.apk) · [Android 설치 안내](../android/README.md)
 
 [Windows v2.2.1 x64 ZIP 다운로드 (공휴일 9pt)](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-windows-x64-9pt.zip) · [Windows 설치 안내](../windows/README.md)

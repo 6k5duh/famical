@@ -1,19 +1,20 @@
-FROM python:3.12-slim AS app
+FROM node:22-slim AS app
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --create-home calendar && mkdir /data && chown calendar:calendar /data
-COPY --chown=calendar:calendar VERSION app.py calendar_sync.py calendar_holidays.py native_sync.py ./
-COPY --chown=calendar:calendar server ./server
-COPY --chown=calendar:calendar templates ./templates
+RUN useradd --uid 10001 --create-home calendar && mkdir -p /data && chown calendar:calendar /data
+COPY package.json package-lock.json* ./
+RUN npm ci --omit=dev || npm install --omit=dev
+COPY --chown=calendar:calendar VERSION tsconfig.json server.ts ./
+COPY --chown=calendar:calendar src ./src
+COPY --chown=calendar:calendar views ./views
 COPY --chown=calendar:calendar static ./static
+COPY --chown=calendar:calendar native/assets/calendar.dat ./native/assets/calendar.dat
 USER calendar
-ENV DATA_DIR=/data PYTHONUNBUFFERED=1
+ENV NODE_ENV=production PORT=8000 DATA_DIR=/data
 EXPOSE 8000
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4", "--access-logfile", "-", "app:create_app()"]
+CMD ["node", "server.ts"]
 
 FROM app AS versioned
 ARG FAMICAL_VERSION
-# Older builders may evaluate this intermediate stage even for the local image.
 RUN test -z "$FAMICAL_VERSION" || test "$FAMICAL_VERSION" = "$(cat /app/VERSION)"
 LABEL org.opencontainers.image.version="$FAMICAL_VERSION"
 

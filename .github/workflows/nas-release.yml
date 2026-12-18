@@ -1,30 +1,141 @@
-name: NAS source release
+name: Release NAS ZIP, Android APK, and Windows App
+
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'downloads/**'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: famical-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
+  build-nas:
     runs-on: ubuntu-latest
-    concurrency: nas-source-release
+    outputs:
+      version: ${{ steps.pkg.outputs.version }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          persist-credentials: false
-      - name: Package and publish NAS source
-        env:
-          GH_TOKEN: ${{ github.token }}
+          node-version: 22
+          cache: npm
+      - name: Install dependencies and verify web app
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run build
+          npm test
+      - name: Package NAS ZIP
+        id: pkg
         run: |
           set -euo pipefail
-          python3 scripts/package_nas.py "$RUNNER_TEMP"
-          version=$(cat VERSION)
-          file="famical-nas-${version}.zip"
-          cd "$RUNNER_TEMP"
-          sha256sum "$file" > SHA256SUMS
-          gh release create "nas-v${version}" "$file" SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
-            --title "달력 NAS v${version}" \
-            --notes "Synology Container Manager 설치·업데이트용 소스입니다. ZIP 안의 setupmanual.md를 참고하세요."
+          version=$(tr -d '\r\n' < VERSION)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          mkdir -p release-artifacts
+          node scripts/package_nas.mjs release-artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nas-package
+          path: release-artifacts/*.zip
+          retention-days: 7
+
+  build-android:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.apk.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build Android Release APK
+        id: apk
+        run: |
+          set -euo pipefail
+          version=$(grep -oE "versionName '[^']+'" android/app/build.gradle | head -n1 | cut -d"'" -f2)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          chmod +x android/gradlew
+          ./android/gradlew -p android testDebugUnitTest assembleRelease
+          mkdir -p release-artifacts
+          cp android/app/build/outputs/apk/release/app-release.apk "release-artifacts/famical-android-${version}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "release-artifacts/famical-android-latest.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-artifacts/*.apk
+          retention-days: 7
+
+  build-windows:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.win.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows x64 WPF App
+        id: win
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          [xml]$proj = Get-Content windows/Famical.csproj
+          $version = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          dotnet build windows/Famical.csproj -c Release
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          $files = Get-ChildItem -Path windows/bin/Release/net48 -File | Where-Object { $_.Extension -ne '.pdb' }
+          Compress-Archive -Path $files.FullName -DestinationPath "release-artifacts/famical-windows-${version}-x64.zip" -Force
+          Copy-Item "release-artifacts/famical-windows-${version}-x64.zip" "release-artifacts/famical-windows-x64-latest.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: release-artifacts/*.zip
+          retention-days: 7
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [build-nas, build-android, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-bundle
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAS_VERSION: ${{ needs.build-nas.outputs.version }}
+          ANDROID_VERSION: ${{ needs.build-android.outputs.version }}
+          WINDOWS_VERSION: ${{ needs.build-windows.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd release-bundle
+          sha256sum famical-nas-*.zip famical-android-*.apk famical-windows-*.zip > SHA256SUMS
+          TAG="latest-release"
+          TITLE="달력 최신 릴리스 (NAS v${NAS_VERSION} · Android v${ANDROID_VERSION} · Windows v${WINDOWS_VERSION})"
+          NOTES=$(cat <<EOF
+          최신 빌드 파일 다운로드:
+          - **NAS 웹앱 ZIP**: \`famical-nas-${NAS_VERSION}.zip\` (\`famical-nas-latest.zip\`)
+          - **Android APK**: \`famical-android-${ANDROID_VERSION}.apk\` (\`famical-android-latest.apk\`)
+          - **Windows x64 ZIP**: \`famical-windows-${WINDOWS_VERSION}-x64.zip\` (\`famical-windows-x64-latest.zip\`)
+
+          고정 최신 다운로드 주소:
+          - https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/famical-nas-latest.zip
+          - https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/famical-android-latest.apk
+          - https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/famical-windows-x64-latest.zip
+          EOF
+          )
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" famical-nas-*.zip famical-android-*.apk famical-windows-*.zip SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create "$TAG" famical-nas-*.zip famical-android-*.apk famical-windows-*.zip SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$TITLE" --notes "$NOTES"
+          fi

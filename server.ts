@@ -13,12 +13,22 @@ import {
   sessionMiddleware,
 } from './src/auth.ts';
 import { EVENT_COLORS, eventsRouter } from './src/events.ts';
+import { buildNasZip } from './src/nasZip.ts';
 import { syncRouter } from './src/sync.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const VERSION = fs.existsSync(path.join(__dirname, 'VERSION'))
   ? fs.readFileSync(path.join(__dirname, 'VERSION'), 'utf8').trim()
   : '2.2.4';
+
+let cachedNasZip: { filename: string; buffer: Buffer } | null = null;
+function getNasZip() {
+  if (!cachedNasZip) {
+    const built = buildNasZip(__dirname);
+    cachedNasZip = { filename: built.filename, buffer: built.buffer };
+  }
+  return cachedNasZip;
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -60,6 +70,14 @@ app.use(
     },
   }),
 );
+
+app.get(['/downloads/famical-nas-latest.zip', `/downloads/famical-nas-${VERSION}.zip`], (_req, res) => {
+  const pkg = getNasZip();
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="${pkg.filename}"`);
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(pkg.buffer);
+});
 
 app.use(sessionMiddleware);
 app.use(authContextMiddleware);
