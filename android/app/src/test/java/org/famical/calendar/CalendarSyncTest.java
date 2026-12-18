@@ -161,7 +161,7 @@ public class CalendarSyncTest {
     }
     @Test public void managementDialogShowsActualMenuAndPrivacyChoices() throws Exception {
         context.getSharedPreferences("famical",0).edit().putBoolean("sync_enabled",false).putString("server","https://calendar.example.test/").commit();
-        android.webkit.CookieManager.getInstance().setCookie("https://calendar.example.test/","session=test; Secure");
+        SessionCookies.set(context,"https://calendar.example.test/","session=test; Secure");
         MainActivity activity=Robolectric.buildActivity(MainActivity.class).create().get();
         java.lang.reflect.Method management=MainActivity.class.getDeclaredMethod("showCalendarSync");management.setAccessible(true);management.invoke(activity);
         android.app.AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();assertEquals(5,dialog.getListView().getAdapter().getCount());dialog.dismiss();

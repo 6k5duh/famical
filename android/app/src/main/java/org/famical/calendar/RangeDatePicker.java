@@ -200,7 +200,27 @@ final class RangeDatePicker {
       button.setMinimumWidth(0);
       button.setText(String.valueOf(n));
       button.setContentDescription(stamp(n));
-      if (n == day.getValue()) button.setBackgroundColor(activity.getColor(R.color.calendar_picked_day));
+      float density = activity.getResources().getDisplayMetrics().density;
+      int inset = Math.round(2 * density);
+      android.graphics.drawable.GradientDrawable shape =
+          new android.graphics.drawable.GradientDrawable();
+      shape.setCornerRadius(12 * density);
+      if (n == day.getValue()) {
+        shape.setColor(activity.getColor(R.color.calendar_picked_day));
+      } else {
+        shape.setColor(android.graphics.Color.TRANSPARENT);
+      }
+      android.graphics.drawable.GradientDrawable mask =
+          new android.graphics.drawable.GradientDrawable();
+      mask.setCornerRadius(12 * density);
+      mask.setColor(android.graphics.Color.WHITE);
+      android.graphics.drawable.RippleDrawable ripple =
+          new android.graphics.drawable.RippleDrawable(
+              android.content.res.ColorStateList.valueOf(
+                  activity.getColor(R.color.calendar_button_ripple)),
+              shape,
+              mask);
+      button.setBackground(new android.graphics.drawable.InsetDrawable(ripple, inset));
       button.setEnabled(allowed(first.plusDays(n - 1)));
       button.setOnClickListener(v -> select(n));
       row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));

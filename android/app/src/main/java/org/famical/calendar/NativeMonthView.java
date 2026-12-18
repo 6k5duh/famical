@@ -49,6 +49,8 @@ final class NativeMonthView extends View {
       colorAccent;
   private final NativeCalendar calendar;
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final RectF cellRect = new RectF();
+  private final Path cellClip = new Path();
   private final ArrayList<List<Entry>> items = new ArrayList<>();
   private LocalDate first;
   private YearMonth month = YearMonth.now();
@@ -264,33 +266,38 @@ final class NativeMonthView extends View {
               : shift.equals("야간")
                   ? colorNightCell
                   : shift.equals("주간") ? colorDayCell : colorSurface);
-      canvas.clipRect(left, top, left + width, top + height);
-      canvas.drawRect(left, top, left + width, top + height, paint);
+      float inset = dp(1.5f);
+      float cellRadius = dp(8);
+      cellRect.set(left + inset, top + inset, left + width - inset, top + height - inset);
+      cellClip.reset();
+      cellClip.addRoundRect(cellRect, cellRadius, cellRadius, Path.Direction.CW);
+      canvas.clipPath(cellClip);
+      canvas.drawRoundRect(cellRect, cellRadius, cellRadius, paint);
       if (compact && day.equals(selected)) {
         paint.setColor(colorSelection);
-        canvas.drawRect(left, top, left + width, top + height, paint);
+        canvas.drawRoundRect(cellRect, cellRadius, cellRadius, paint);
       }
       paint.setStyle(Paint.Style.STROKE);
-      paint.setStrokeWidth(dp(day.equals(LocalDate.now()) ? 2 : 0.5f));
+      paint.setStrokeWidth(dp(day.equals(LocalDate.now()) ? 2 : 0.75f));
       paint.setColor(day.equals(LocalDate.now()) ? colorTodayLine : colorLine);
-      canvas.drawRect(left + 1, top + 1, left + width - 1, top + height - 1, paint);
+      canvas.drawRoundRect(cellRect, cellRadius, cellRadius, paint);
       paint.setStyle(Paint.Style.FILL);
       text(
           canvas,
           String.valueOf(day.getDayOfMonth()),
-          left + dp(4),
+          left + dp(5),
           top + dp(17),
           14,
           red ? colorRed : day.getDayOfWeek() == DayOfWeek.SATURDAY ? colorSaturday : colorInk,
-          width - dp(7));
-      text(canvas, shift, left + width - dp(22), top + dp(13), 8, colorSecondary, dp(22));
+          width - dp(8));
+      text(canvas, shift, left + width - dp(23), top + dp(13), 8, colorSecondary, dp(22));
       boolean wide = width >= dp(116);
       String moon = calendar.lunar(day).replace("(음 ", "(");
       paint.setTextSize(dp(14));
       float numberWidth = paint.measureText(String.valueOf(day.getDayOfMonth()));
-      float moonX = left + (wide ? dp(7) + numberWidth : dp(3));
+      float moonX = left + (wide ? dp(8) + numberWidth : dp(4));
       float baseline = top + dp(wide ? 16 : 29);
-      float right = left + width - (wide && !shift.isEmpty() ? dp(24) : dp(3));
+      float right = left + width - (wide && !shift.isEmpty() ? dp(25) : dp(4));
       text(canvas, moon, moonX, baseline, 8, colorMoon, Math.max(0, right - moonX));
       if (!holiday.isEmpty()) {
         float from = moonX + paint.measureText(moon) + (moon.isEmpty() ? 0 : dp(2));
@@ -310,7 +317,7 @@ final class NativeMonthView extends View {
         float y = start + n * dp(20);
         paint.setColor(WidgetEvents.color(e.optString("color")));
         canvas.drawRoundRect(
-            left + dp(2), y, left + width - dp(2), y + dp(18), dp(2), dp(2), paint);
+            left + dp(3), y, left + width - dp(3), y + dp(18), dp(5), dp(5), paint);
         String progress = entry.progress(day);
         paint.setTextSize(dp(9));
         float progressWidth = paint.measureText(progress);

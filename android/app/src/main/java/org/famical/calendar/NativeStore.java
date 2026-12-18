@@ -4,7 +4,6 @@ import android.content.*;
 import android.database.Cursor;
 import android.database.sqlite.*;
 import android.os.*;
-import android.webkit.CookieManager;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -195,7 +194,7 @@ class NativeStore extends SQLiteOpenHelper {
     connection.setReadTimeout(12000);
     connection.setInstanceFollowRedirects(false);
     connection.setRequestMethod(method);
-    String cookie = CookieManager.getInstance().getCookie(server);
+    String cookie = SessionCookies.get(context, server);
     if (cookie != null) connection.setRequestProperty("Cookie", cookie);
     try {
       if (body != null) {
@@ -210,8 +209,7 @@ class NativeStore extends SQLiteOpenHelper {
       for (Map.Entry<String, List<String>> header : connection.getHeaderFields().entrySet())
         if (header.getKey() != null && header.getKey().equalsIgnoreCase("Set-Cookie"))
           for (String value : header.getValue())
-            CookieManager.getInstance().setCookie(server, value);
-      CookieManager.getInstance().flush();
+            SessionCookies.set(context, server, value);
       InputStream stream = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
       ByteArrayOutputStream bytes = new ByteArrayOutputStream();
       if (stream != null)
@@ -520,8 +518,7 @@ class NativeStore extends SQLiteOpenHelper {
             state = new JSONObject();
             persist();
           }
-          CookieManager.getInstance().setCookie(server, "session=; Max-Age=0; Path=/; Secure");
-          CookieManager.getInstance().flush();
+          SessionCookies.clear(context, server);
           prefs
               .edit()
               .putBoolean("sync_enabled", false)

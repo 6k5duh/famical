@@ -6,7 +6,6 @@ import android.content.*;
 import android.content.res.Configuration;
 import android.os.*;
 import android.view.*;
-import android.webkit.CookieManager;
 import android.widget.*;
 import java.time.*;
 import java.util.*;
@@ -153,7 +152,11 @@ public class MainActivity extends Activity {
             }
             NativeMonthView.Entry entry = selectedEntries.get(position);
             View mark = new View(MainActivity.this);
-            mark.setBackgroundColor(WidgetEvents.color(entry.event.optString("color")));
+            android.graphics.drawable.GradientDrawable markBg =
+                new android.graphics.drawable.GradientDrawable();
+            markBg.setColor(WidgetEvents.color(entry.event.optString("color")));
+            markBg.setCornerRadius(dp(2));
+            mark.setBackground(markBg);
             LinearLayout.LayoutParams marker = new LinearLayout.LayoutParams(dp(4), dp(32));
             marker.rightMargin = dp(10);
             row.addView(mark, marker);
@@ -192,7 +195,17 @@ public class MainActivity extends Activity {
     super.onSaveInstanceState(state);
   }
 
+  private static final long BACK_EXIT_WINDOW_MS = 1000L;
+  private TextView exitPrompt;
+  private boolean backExitPending;
+  private long backExitDeadline;
+  private Object backCallback;
   private final Handler timer = new Handler(Looper.getMainLooper());
+  private final Runnable hideExitPrompt =
+      () -> {
+        backExitPending = false;
+        if (exitPrompt != null) exitPrompt.setVisibility(View.GONE);
+      };
   private final Runnable refresh =
       new Runnable() {
         public void run() {
@@ -240,10 +253,46 @@ public class MainActivity extends Activity {
     store = NativeStore.get(this);
     store.changed = this::render;
     buildScreen();
+    registerBackExitHandler();
     if (state == null) selectWidgetDate(getIntent());
     render();
     CalendarSync.schedule(this);
     NativeSyncJob.schedule(this, false);
+  }
+
+  private void registerBackExitHandler() {
+    if (Build.VERSION.SDK_INT >= 33) {
+      android.window.OnBackInvokedCallback callback = this::handleBackPress;
+      backCallback = callback;
+      getOnBackInvokedDispatcher()
+          .registerOnBackInvokedCallback(
+              android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+    }
+  }
+
+  @Override
+  @SuppressWarnings("deprecation")
+  public void onBackPressed() {
+    handleBackPress();
+  }
+
+  private void handleBackPress() {
+    long now = SystemClock.uptimeMillis();
+    if (backExitPending && now <= backExitDeadline) {
+      timer.removeCallbacks(hideExitPrompt);
+      backExitPending = false;
+      if (exitPrompt != null) exitPrompt.setVisibility(View.GONE);
+      finish();
+      return;
+    }
+    backExitPending = true;
+    backExitDeadline = now + BACK_EXIT_WINDOW_MS;
+    if (exitPrompt != null) {
+      exitPrompt.setText(R.string.back_exit_prompt);
+      exitPrompt.setVisibility(View.VISIBLE);
+    }
+    timer.removeCallbacks(hideExitPrompt);
+    timer.postDelayed(hideExitPrompt, BACK_EXIT_WINDOW_MS);
   }
 
   @Override
@@ -282,16 +331,27 @@ public class MainActivity extends Activity {
     root.setBackgroundColor(getColor(R.color.calendar_screen));
     root.setOnApplyWindowInsetsListener(
         (v, insets) -> {
+          int bottomInset;
           if (Build.VERSION.SDK_INT >= 30) {
             android.graphics.Insets i =
                 insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
-          } else
+            bottomInset = i.bottom;
+          } else {
+            bottomInset = insets.getSystemWindowInsetBottom();
             v.setPadding(
                 insets.getSystemWindowInsetLeft(),
                 insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(),
-                insets.getSystemWindowInsetBottom());
+                bottomInset);
+          }
+          if (exitPrompt != null
+              && exitPrompt.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams params =
+                (FrameLayout.LayoutParams) exitPrompt.getLayoutParams();
+            params.bottomMargin = bottomInset + dp(28);
+            exitPrompt.requestLayout();
+          }
           return insets;
         });
     root.addView(calendarHeader(), new LinearLayout.LayoutParams(-1, -2));
@@ -300,11 +360,18 @@ public class MainActivity extends Activity {
     root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
     agendaPanel = new LinearLayout(this);
     agendaPanel.setOrientation(LinearLayout.VERTICAL);
-    agendaPanel.setBackgroundColor(getColor(R.color.calendar_surface));
+    android.graphics.drawable.GradientDrawable agendaBg =
+        new android.graphics.drawable.GradientDrawable();
+    agendaBg.setColor(getColor(R.color.calendar_surface));
+    float topRadius = dp(18);
+    agendaBg.setCornerRadii(new float[] {topRadius, topRadius, topRadius, topRadius, 0, 0, 0, 0});
+    agendaBg.setStroke(dp(1), getColor(R.color.calendar_line));
+    agendaPanel.setBackground(agendaBg);
     LinearLayout agendaHeader = new LinearLayout(this);
     agendaHeader.setGravity(Gravity.CENTER_VERTICAL);
+    agendaHeader.setPadding(dp(4), 0, dp(4), 0);
     agendaTitle = text("", 15);
-    agendaTitle.setPadding(dp(12), 0, 0, 0);
+    agendaTitle.setPadding(dp(10), 0, 0, 0);
     agendaHeader.addView(agendaTitle, new LinearLayout.LayoutParams(0, -2, 1));
     agendaHeader.addView(action("+", () -> edit(null, null, selectedDate)));
     agendaHeader.addView(action("펼치기", () -> setCollapsed(false)));
@@ -315,16 +382,43 @@ public class MainActivity extends Activity {
     root.addView(agendaPanel, new LinearLayout.LayoutParams(-1, -2));
     agendaPanel.setVisibility(View.GONE);
     title.setOnClickListener(v -> goToToday());
-    status = text("", 11);
-    status.setPadding(dp(8), dp(4), dp(8), dp(4));
+    status = text("", 12);
+    status.setPadding(dp(12), dp(8), dp(12), dp(8));
+    status.setBackground(roundedSurface(getColor(R.color.calendar_button_bg), dp(12), dp(1)));
     status.setOnClickListener(v -> store.sync());
-    root.addView(status);
+    LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+    statusParams.setMargins(dp(8), dp(4), dp(8), dp(6));
+    root.addView(status, statusParams);
     setContentView(root);
+    FrameLayout exitOverlay = new FrameLayout(this);
+    exitOverlay.setClickable(false);
+    exitOverlay.setFocusable(false);
+    exitPrompt = new TextView(this);
+    exitPrompt.setText(R.string.back_exit_prompt);
+    exitPrompt.setTextSize(14);
+    exitPrompt.setTextColor(getColor(R.color.calendar_toast_ink));
+    exitPrompt.setGravity(Gravity.CENTER);
+    exitPrompt.setPadding(dp(20), dp(12), dp(20), dp(12));
+    android.graphics.drawable.GradientDrawable toastBg =
+        new android.graphics.drawable.GradientDrawable();
+    toastBg.setColor(getColor(R.color.calendar_toast_bg));
+    toastBg.setCornerRadius(dp(24));
+    exitPrompt.setBackground(toastBg);
+    exitPrompt.setElevation(dp(6));
+    exitPrompt.setVisibility(View.GONE);
+    FrameLayout.LayoutParams promptParams =
+        new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    promptParams.bottomMargin = dp(28);
+    promptParams.leftMargin = dp(24);
+    promptParams.rightMargin = dp(24);
+    exitOverlay.addView(exitPrompt, promptParams);
+    addContentView(exitOverlay, new ViewGroup.LayoutParams(-1, -1));
     root.requestApplyInsets();
   }
 
   private View calendarHeader() {
     categoryButton = action("", this::showCategoryMenu);
+    categoryButton.setTextSize(12);
     LinearLayout months = new LinearLayout(this);
     months.setGravity(Gravity.CENTER);
     Button previous = action("‹", () -> moveMonth(-1));
@@ -444,26 +538,44 @@ public class MainActivity extends Activity {
     return v;
   }
 
+  private android.graphics.drawable.GradientDrawable roundedSurface(
+      int fillColor, int radiusPx, int strokeWidthPx) {
+    android.graphics.drawable.GradientDrawable drawable =
+        new android.graphics.drawable.GradientDrawable();
+    drawable.setColor(fillColor);
+    drawable.setCornerRadius(radiusPx);
+    if (strokeWidthPx > 0) drawable.setStroke(strokeWidthPx, getColor(R.color.calendar_line));
+    return drawable;
+  }
+
   private Button action(String value, Runnable run) {
     Button button = new Button(this);
     button.setText(value);
     button.setAllCaps(false);
+    button.setTextColor(getColor(R.color.calendar_ink));
     button.setMinWidth(0);
     button.setMinimumWidth(0);
-    button.setPadding(dp(9), 0, dp(9), 0);
+    button.setMinHeight(dp(44));
+    button.setMinimumHeight(dp(44));
+    button.setPadding(dp(12), dp(6), dp(12), dp(6));
+    button.setBackgroundResource(R.drawable.bg_button_rounded);
+    button.setStateListAnimator(null);
     button.setOnClickListener(v -> run.run());
     return button;
   }
 
   private EditText field(LinearLayout parent, String label, String value, boolean multiline) {
     TextView heading = text(label, 13);
-    heading.setPadding(0, dp(10), 0, 0);
+    heading.setPadding(0, dp(10), 0, dp(4));
     parent.addView(heading);
     EditText input = new EditText(this);
     input.setText(value);
     input.setTextSize(16);
+    input.setTextColor(getColor(R.color.calendar_ink));
     input.setSingleLine(!multiline);
     if (multiline) input.setMinLines(3);
+    input.setPadding(dp(12), dp(10), dp(12), dp(10));
+    input.setBackground(roundedSurface(getColor(R.color.calendar_input_bg), dp(12), dp(1)));
     parent.addView(input, new LinearLayout.LayoutParams(-1, -2));
     return input;
   }
@@ -496,12 +608,16 @@ public class MainActivity extends Activity {
   }
 
   private Spinner choice(LinearLayout parent, String label, String[] options, int selected) {
-    parent.addView(text(label, 13));
+    TextView heading = text(label, 13);
+    heading.setPadding(0, dp(10), 0, dp(4));
+    parent.addView(heading);
     Spinner spinner = new Spinner(this);
     spinner.setAdapter(
         new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
     spinner.setSelection(selected);
-    parent.addView(spinner);
+    spinner.setPadding(dp(8), dp(4), dp(8), dp(4));
+    spinner.setBackground(roundedSurface(getColor(R.color.calendar_input_bg), dp(12), dp(1)));
+    parent.addView(spinner, new LinearLayout.LayoutParams(-1, -2));
     return spinner;
   }
 
@@ -739,7 +855,7 @@ public class MainActivity extends Activity {
   private void settings() {
     JSONObject state = store.view(), user = state.optJSONObject("user");
     LinearLayout panel = form();
-    AlertDialog dialog = dialog("설정 · Android v2.7.0", panel);
+    AlertDialog dialog = dialog("설정 · Android v2.7.1", panel);
     int mode =
         Math.max(
             0, Arrays.asList(THEME_VALUES).indexOf(preferences.getString(THEME_KEY, "system")));
@@ -990,7 +1106,7 @@ public class MainActivity extends Activity {
     super.onResume();
     timer.post(refresh);
     if (store != null && preferences.getBoolean("sync_enabled", false)) {
-      String cookie = CookieManager.getInstance().getCookie(server);
+      String cookie = SessionCookies.get(this, server);
       if (cookie != null) CalendarSync.submit(this, cookie, "", null);
     }
   }
@@ -1007,6 +1123,12 @@ public class MainActivity extends Activity {
   protected void onDestroy() {
     if (collapseAnimator != null) collapseAnimator.end();
     if (grid != null) grid.finishMonthAnimation();
+    timer.removeCallbacks(hideExitPrompt);
+    if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+      getOnBackInvokedDispatcher()
+          .unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCallback);
+      backCallback = null;
+    }
     if (store != null) store.changed = () -> {};
     super.onDestroy();
   }
@@ -1016,7 +1138,7 @@ public class MainActivity extends Activity {
       notice("먼저 서버에 연결하고 가족 계정으로 로그인해 주세요.");
       return;
     }
-    String cookie = CookieManager.getInstance().getCookie(server);
+    String cookie = SessionCookies.get(this, server);
     if (cookie == null) {
       notice("먼저 가족 계정으로 로그인해 주세요.");
       return;
@@ -1117,7 +1239,7 @@ public class MainActivity extends Activity {
                                 choice,
                                 visibility[0],
                                 exportPrivate.isChecked(),
-                                CookieManager.getInstance().getCookie(server),
+                                SessionCookies.get(this, server),
                                 this::syncNotice))
                     .setNegativeButton("취소", null)
                     .show();

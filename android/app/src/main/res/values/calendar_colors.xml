@@ -15,5 +15,11 @@
     <color name="calendar_line">#C4CECA</color>
     <color name="calendar_today_line">#D83D3D</color>
     <color name="calendar_picked_day">#DCE9D8</color>
+    <color name="calendar_button_bg">#E7EDE8</color>
+    <color name="calendar_button_stroke">#C9D5CE</color>
+    <color name="calendar_button_ripple">#28285449</color>
+    <color name="calendar_input_bg">#FFFFFF</color>
+    <color name="calendar_toast_bg">#E6233A32</color>
+    <color name="calendar_toast_ink">#FFFFFF</color>
     <bool name="light_navigation_icons">true</bool>
 </resources>
