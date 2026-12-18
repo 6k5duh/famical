@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
-import bcrypt from 'bcryptjs';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
   USERNAME_PATTERN,
+  hashPassword,
   sessionDigest,
   store,
   toUserProfile,
+  verifyPassword,
   type ShiftTeam,
   type UserProfile,
 } from './store.ts';
@@ -192,9 +193,9 @@ export function authContextMiddleware(req: Request, _res: Response, next: NextFu
   }
   if (typeof device === 'string' && device.length > 0) {
     const digest = sessionDigest(device);
-    const sess = store.deviceSessions.get(digest);
+    const sess = store.getDeviceSession(digest);
     if (sess && sess.userId === uid && sess.expiresAt > nowSec) {
-      const user = store.users.get(uid);
+      const user = store.getUserById(uid);
       if (user) {
         req.currentUser = toUserProfile(user);
         next();
@@ -236,35 +237,8 @@ function getClientIp(req: Request): string {
 function forgetDevice(req: Request): void {
   const token = req.famicalSession.device;
   if (typeof token === 'string' && token.length > 0) {
-    store.deviceSessions.delete(sessionDigest(token));
+    store.deleteDeviceSession(sessionDigest(token));
   }
-}
-
-function reserveLoginAttempt(ip: string, username: string): number {
-  const now = Date.now() / 1000;
-  const cutoff = now - LOGIN_WINDOW_SECONDS;
-  store.loginAttempts = store.loginAttempts.filter((a) => a.started > cutoff);
-
-  const ipAttempts = store.loginAttempts.filter((a) => a.ip === ip);
-  const accountAttempts = ipAttempts.filter((a) => a.username === username);
-
-  const fullWindows: number[] = [];
-  if (ipAttempts.length >= LOGIN_IP_LIMIT) fullWindows.push(ipAttempts[0].started);
-  if (accountAttempts.length >= LOGIN_ACCOUNT_IP_LIMIT) fullWindows.push(accountAttempts[0].started);
-
-  if (fullWindows.length > 0) {
-    const retryAfter = Math.max(1, Math.ceil(Math.max(...fullWindows) + LOGIN_WINDOW_SECONDS - now));
-    const minutes = Math.ceil(retryAfter / 60);
-    throw new HttpError(
-      429,
-      `이 IP에서 로그인 시도가 많습니다. ${minutes}분 후 다시 시도해 주세요.`,
-      retryAfter,
-    );
-  }
-
-  const id = store.nextAttemptId();
-  store.loginAttempts.push({ id, ip, username, started: now });
-  return id;
 }
 
 export const authRouter = Router();
@@ -288,38 +262,43 @@ authRouter.post('/api/login', async (req, res, next) => {
     }
 
     const ip = getClientIp(req);
-    const attemptId = reserveLoginAttempt(ip, name);
+    const attempt = store.reserveLoginAttempt(
+      ip,
+      name,
+      LOGIN_WINDOW_SECONDS,
+      LOGIN_IP_LIMIT,
+      LOGIN_ACCOUNT_IP_LIMIT,
+    );
+    if (!attempt.ok) {
+      const minutes = Math.ceil(attempt.retryAfter / 60);
+      throw new HttpError(
+        429,
+        `이 IP에서 로그인 시도가 많습니다. ${minutes}분 후 다시 시도해 주세요.`,
+        attempt.retryAfter,
+      );
+    }
+
     const account = store.findUserByUsername(name);
     const storedHash = account ? account.password : store.dummyHash;
-    const matched = await bcrypt.compare(password, storedHash);
+    const matched = await verifyPassword(password, storedHash);
 
     if (!matched || !account) {
       res.status(401).json({ error: '아이디 또는 비밀번호가 맞지 않습니다.' });
       return;
     }
 
-    // Re-check stored hash in case a password reset raced the async bcrypt comparison.
-    const latestAccount = store.users.get(account.id);
+    const latestAccount = store.getUserById(account.id);
     if (!latestAccount || latestAccount.password !== storedHash) {
       throw new HttpError(401);
     }
 
-    store.loginAttempts = store.loginAttempts.filter((a) => a.id !== attemptId);
-    for (const attempt of store.loginAttempts) {
-      if (attempt.ip === ip && attempt.username === name && attempt.id < attemptId) {
-        attempt.username = null;
-      }
-    }
-
+    store.clearLoginAttemptOnSuccess(ip, name, attempt.id);
     forgetDevice(req);
+
     const token = crypto.randomBytes(32).toString('base64url');
     const lifetimeDays = remember ? REMEMBER_DAYS : NORMAL_DAYS;
     const expiresAt = Math.floor(Date.now() / 1000) + lifetimeDays * 86400;
-    store.deviceSessions.set(sessionDigest(token), {
-      digest: sessionDigest(token),
-      userId: latestAccount.id,
-      expiresAt,
-    });
+    store.putDeviceSession(sessionDigest(token), latestAccount.id, expiresAt);
 
     req.famicalSession = {
       uid: latestAccount.id,
@@ -351,11 +330,9 @@ authRouter.put('/api/preferences', requireAuth, (req, res, next) => {
       throw new HttpError(400);
     }
     const uid = req.currentUser!.id;
-    const user = store.users.get(uid);
-    if (!user) throw new HttpError(401);
-    user.shift_team = team as ShiftTeam;
-    user.shift_on = enabled ? 1 : 0;
-    req.currentUser = toUserProfile(user);
+    const updated = store.updateUserPreferences(uid, team as ShiftTeam, enabled);
+    if (!updated) throw new HttpError(401);
+    req.currentUser = toUserProfile(updated);
     res.json({ user: req.currentUser });
   } catch (err) {
     next(err);
@@ -371,13 +348,13 @@ authRouter.post('/api/password', requireAuth, async (req, res, next) => {
       throw new HttpError(400);
     }
     const uid = req.currentUser!.id;
-    const account = store.users.get(uid);
+    const account = store.getUserById(uid);
     if (!account) throw new HttpError(401);
-    if (!(await bcrypt.compare(oldPassword, account.password))) {
+    if (!(await verifyPassword(oldPassword, account.password))) {
       res.status(400).json({ error: '현재 비밀번호가 맞지 않습니다.' });
       return;
     }
-    account.password = await bcrypt.hash(newPassword, 10);
+    store.updateUserPassword(uid, await hashPassword(newPassword));
     store.deleteUserSessions(uid);
     clearSession(req);
     res.json({ ok: true });
@@ -391,10 +368,7 @@ authRouter.get('/api/users', requireAuth, (req, res, next) => {
     next(new HttpError(403));
     return;
   }
-  const rows = [...store.users.values()]
-    .sort((a, b) => a.id - b.id)
-    .map((u) => ({ id: u.id, username: u.username, name: u.name, admin: u.admin }));
-  res.json(rows);
+  res.json(store.listUsers());
 });
 
 authRouter.post('/api/users', requireAuth, async (req, res, next) => {

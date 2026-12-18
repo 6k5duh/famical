@@ -153,7 +153,7 @@ export function writeEvent(
 ): WriteEventResult {
   let old: EventRecord | undefined;
   if (eid !== null) {
-    const candidate = store.events.get(eid);
+    const candidate = store.getEventById(eid);
     if (!candidate || (candidate.visibility !== 'shared' && candidate.owner !== currentUser.id)) {
       throw new HttpError(404);
     }
@@ -201,16 +201,14 @@ export function writeEvent(
   }
 
   if (eid !== null && old && (old.calendar_type !== kind || Boolean(old.annual) !== annual)) {
-    for (const link of store.calendarLinks.values()) {
-      if (link.event_id === eid) {
-        return {
-          status: 409,
-          body: {
-            error:
-              '연동 중인 일정의 날짜 기준·반복 설정은 변경할 수 없습니다. 새 일정으로 등록해 주세요.',
-          },
-        };
-      }
+    if (store.hasCalendarLinkForEvent(eid)) {
+      return {
+        status: 409,
+        body: {
+          error:
+            '연동 중인 일정의 날짜 기준·반복 설정은 변경할 수 없습니다. 새 일정으로 등록해 주세요.',
+        },
+      };
     }
   }
 
@@ -294,7 +292,7 @@ export function writeEvent(
       owner: old ? old.owner : currentUser.id,
       sync_readonly: old ? old.sync_readonly : 0,
     };
-    store.saveEvent(record);
+    store.saveEvent(record, eid !== null);
   }
 
   return { status: 200, body: { ok: true, ids } };
@@ -352,21 +350,17 @@ eventsRouter.get('/api/events', requireAuth, (req, res, next) => {
     const last = `${stamp}-${String(daysInSolarMonth(year, month)).padStart(2, '0')}`;
 
     const result: Record<string, unknown>[] = [];
-    for (const event of store.events.values()) {
-      if (event.visibility !== 'shared' && event.owner !== uid) continue;
-      // Fast-path skip for non-annual solar events outside the requested month.
+    for (const event of store.listVisibleEvents(uid)) {
       if (!event.annual && event.calendar_type === 'solar') {
         const end = event.end_day || event.day;
         if (event.day > last || end < first) continue;
       }
-      const author = store.users.get(event.owner)?.name ?? '';
       for (const [start, end] of eventSpans(event, year)) {
         if (start > last || end < first) continue;
         for (const segment of calendarSegments(event, start, end)) {
           if (segment.day <= last && segment.end_day >= first) {
             result.push({
               ...event,
-              author,
               source_day: event.day,
               source_end_day: event.end_day,
               ...segment,

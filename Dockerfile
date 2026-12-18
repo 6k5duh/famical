@@ -11,7 +11,7 @@ COPY --chown=calendar:calendar native/assets/calendar.dat ./native/assets/calend
 USER calendar
 ENV NODE_ENV=production PORT=8000 DATA_DIR=/data
 EXPOSE 8000
-CMD ["node", "server.ts"]
+CMD ["node", "--no-warnings=ExperimentalWarning", "server.ts"]
 
 FROM app AS versioned
 ARG FAMICAL_VERSION

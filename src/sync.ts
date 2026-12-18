@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { HttpError, requireAuth } from './auth.ts';
 import { isValidSolarIso, isoToUtcMs } from './calendarData.ts';
 import { calendarDateMs, eventSpans, writeEvent } from './events.ts';
-import { store, type EventRecord, type EventVisibility } from './store.ts';
+import { store, type EventRecord, type EventVisibility, type EventWithAuthor } from './store.ts';
 
 const DAY_MS = 86_400_000;
 const TOKEN_PATTERN = /^[a-zA-Z0-9-]{16,80}$/;
@@ -56,24 +56,19 @@ function nativeRevision(event: EventRecord): string {
   });
 }
 
-function formatNativeEvent(event: EventRecord | null | undefined): Record<string, unknown> | null {
+function formatNativeEvent(event: EventWithAuthor | null | undefined): Record<string, unknown> | null {
   if (!event) return null;
-  const author = store.users.get(event.owner)?.name ?? '';
   return {
     ...event,
-    author,
     annual: Boolean(event.annual),
     leap: Boolean(event.leap),
     revision: nativeRevision(event),
   };
 }
 
-function visibleEvent(eventId: number | null | undefined, uid: number): EventRecord | null {
+function visibleEvent(eventId: number | null | undefined, uid: number): EventWithAuthor | null {
   if (typeof eventId !== 'number') return null;
-  const event = store.events.get(eventId);
-  if (!event) return null;
-  if (event.visibility !== 'shared' && event.owner !== uid) return null;
-  return event;
+  return store.getVisibleEventWithAuthor(eventId, uid) ?? null;
 }
 
 function calendarSyncOutput(
@@ -105,9 +100,7 @@ export const syncRouter = Router();
 
 syncRouter.get('/api/native-sync', requireAuth, (req, res) => {
   const uid = req.currentUser!.id;
-  const rows = [...store.events.values()]
-    .filter((e) => e.visibility === 'shared' || e.owner === uid)
-    .sort((a, b) => a.id - b.id);
+  const rows = store.listVisibleEvents(uid);
   const profile = { ...req.currentUser! };
   const events = rows.map((row) => formatNativeEvent(row)!);
   const version = sha256Hex([
@@ -155,7 +148,7 @@ syncRouter.post('/api/native-sync', requireAuth, (req, res, next) => {
     }
 
     const digest = sha256Hex(data);
-    const receipt = store.nativeReceipts.get(store.receiptKey(uid, operation));
+    const receipt = store.getNativeReceipt(uid, operation);
     if (receipt) {
       if (receipt.digest !== digest) {
         res.status(409).json({ error: '이미 처리된 작업 번호입니다.' });
@@ -166,7 +159,7 @@ syncRouter.post('/api/native-sync', requireAuth, (req, res, next) => {
     }
 
     if (eventId === null) {
-      const creation = store.nativeCreations.get(store.creationKey(uid, creationKey));
+      const creation = store.getNativeCreation(uid, creationKey);
       if (creation) {
         res.json({
           conflict: true,
@@ -175,17 +168,8 @@ syncRouter.post('/api/native-sync', requireAuth, (req, res, next) => {
         return;
       }
       if (action === 'delete') {
-        store.nativeCreations.set(store.creationKey(uid, creationKey), {
-          owner: uid,
-          creation_key: creationKey,
-          event_id: null,
-        });
-        store.nativeReceipts.set(store.receiptKey(uid, operation), {
-          owner: uid,
-          operation,
-          digest,
-          event_id: null,
-        });
+        store.insertNativeCreation({ owner: uid, creation_key: creationKey, event_id: null });
+        store.insertNativeReceipt({ owner: uid, operation, digest, event_id: null });
         res.json({ ok: true, event: null });
         return;
       }
@@ -218,18 +202,9 @@ syncRouter.post('/api/native-sync', requireAuth, (req, res, next) => {
       eventId = ids[0];
     }
     if (creating) {
-      store.nativeCreations.set(store.creationKey(uid, creationKey), {
-        owner: uid,
-        creation_key: creationKey,
-        event_id: eventId,
-      });
+      store.insertNativeCreation({ owner: uid, creation_key: creationKey, event_id: eventId });
     }
-    store.nativeReceipts.set(store.receiptKey(uid, operation), {
-      owner: uid,
-      operation,
-      digest,
-      event_id: eventId,
-    });
+    store.insertNativeReceipt({ owner: uid, operation, digest, event_id: eventId });
     res.json({ ok: true, event: formatNativeEvent(visibleEvent(eventId, uid)) });
   } catch (err) {
     next(err);
@@ -243,7 +218,7 @@ syncRouter.post('/api/calendar-sync/connection', requireAuth, (req, res, next) =
     const token = d.connection ?? '';
     if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) throw new HttpError(400);
 
-    const old = store.calendarConnections.get(uid);
+    const old = store.getCalendarConnection(uid);
     if (old && old.connection !== token) {
       res.status(409).json({
         error:
@@ -263,7 +238,7 @@ syncRouter.post('/api/calendar-sync/connection', requireAuth, (req, res, next) =
       throw new HttpError(400);
     }
 
-    store.calendarConnections.set(uid, {
+    store.upsertCalendarConnection({
       owner: uid,
       connection: token,
       label,
@@ -282,7 +257,7 @@ syncRouter.delete('/api/calendar-sync/connection', requireAuth, (req, res, next)
     const token = d.connection ?? '';
     if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) throw new HttpError(400);
 
-    const old = store.calendarConnections.get(uid);
+    const old = store.getCalendarConnection(uid);
     if (old && old.connection !== token) {
       res.status(409).json({
         error:
@@ -291,7 +266,7 @@ syncRouter.delete('/api/calendar-sync/connection', requireAuth, (req, res, next)
       return;
     }
 
-    store.calendarConnections.delete(uid);
+    store.deleteCalendarConnection(uid);
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -308,17 +283,16 @@ syncRouter.get('/api/calendar-sync', requireAuth, (req, res, next) => {
     if (diffDays < 0 || diffDays > 550) throw new HttpError(400);
 
     const connToken = String(req.query.connection ?? '');
-    const conn = store.calendarConnections.get(uid);
+    const conn = store.getCalendarConnection(uid);
     if (!conn || conn.connection !== connToken) throw new HttpError(409);
 
     const own = new Map<number, EventRecord>();
-    for (const ev of store.events.values()) {
-      if (ev.owner === uid) own.set(ev.id, ev);
+    for (const ev of store.listOwnEvents(uid)) {
+      own.set(ev.id, ev);
     }
 
     const links: Record<string, unknown>[] = [];
-    for (const link of store.calendarLinks.values()) {
-      if (link.owner !== uid || link.connection !== conn.connection) continue;
+    for (const link of store.listCalendarLinks(uid, conn.connection)) {
       const event = link.event_id !== null ? own.get(link.event_id) : undefined;
       if (event && event.category === 'personal') continue;
       links.push({
@@ -360,15 +334,15 @@ syncRouter.post('/api/calendar-sync/item', requireAuth, (req, res, next) => {
     if (typeof key !== 'string' || !EXT_KEY_PATTERN.test(key)) throw new HttpError(400);
     if (typeof nativeHash !== 'string' || !HASH_PATTERN.test(nativeHash)) throw new HttpError(400);
 
-    const conn = store.calendarConnections.get(uid);
+    const conn = store.getCalendarConnection(uid);
     if (!conn || conn.connection !== d.connection) throw new HttpError(409);
 
-    const link = store.calendarLinks.get(store.linkKey(uid, conn.connection, key));
+    const link = store.getCalendarLink(uid, conn.connection, key);
     const targetEventId = link ? link.event_id : d.event_id;
     let event =
       typeof targetEventId === 'number'
         ? (() => {
-            const candidate = store.events.get(targetEventId);
+            const candidate = store.getEventById(targetEventId);
             return candidate && candidate.owner === uid ? candidate : undefined;
           })()
         : undefined;
@@ -399,7 +373,7 @@ syncRouter.post('/api/calendar-sync/item', requireAuth, (req, res, next) => {
 
     const replaced =
       action === 'rebind' && typeof d.replaces_key === 'string'
-        ? store.calendarLinks.get(store.linkKey(uid, conn.connection, d.replaces_key))
+        ? store.getCalendarLink(uid, conn.connection, d.replaces_key)
         : undefined;
     if (action === 'rebind') {
       if (!replaced || !event || replaced.event_id !== event.id || key.startsWith('r:')) {
@@ -480,15 +454,11 @@ syncRouter.post('/api/calendar-sync/item', requireAuth, (req, res, next) => {
           owner: uid,
           sync_readonly: key.startsWith('r:') ? 1 : 0,
         };
-        store.saveEvent(event);
+        store.saveEvent(event, false);
       } else {
         if (!event || event.annual || event.calendar_type !== 'solar') throw new HttpError(409);
-        event.title = title;
-        event.day = start;
-        event.end_day = end;
-        event.clock = clock;
-        event.note = note;
-        store.bumpEventsVersion();
+        event = { ...event, title, day: start, end_day: end, clock, note };
+        store.saveEvent(event, true);
       }
     }
 
@@ -506,27 +476,23 @@ syncRouter.post('/api/calendar-sync/item', requireAuth, (req, res, next) => {
       }
       if (replaced) {
         if (projectionDay !== replaced.projection_day) throw new HttpError(409);
-        replaced.event_id = null;
+        store.clearCalendarLinkEvent(uid, conn.connection, replaced.external_key);
       }
     }
 
     if (link) {
-      link.event_id = event!.id;
-      link.native_hash = nativeHash;
-      link.server_revision = calendarRevision(event!);
       projectionDay = link.projection_day;
+      store.upsertCalendarLink({
+        ...link,
+        event_id: event!.id,
+        native_hash: nativeHash,
+        server_revision: calendarRevision(event!),
+      });
     } else {
-      for (const existing of store.calendarLinks.values()) {
-        if (
-          existing.owner === uid &&
-          existing.connection === conn.connection &&
-          existing.event_id === event!.id &&
-          existing.projection_day === projectionDay
-        ) {
-          throw new HttpError(409);
-        }
+      if (store.hasDuplicateCalendarLink(uid, conn.connection, event!.id, projectionDay)) {
+        throw new HttpError(409);
       }
-      store.calendarLinks.set(store.linkKey(uid, conn.connection, key), {
+      store.upsertCalendarLink({
         owner: uid,
         connection: conn.connection,
         external_key: key,
