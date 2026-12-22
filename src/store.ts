@@ -325,6 +325,11 @@ export class SqliteStore {
   }
 
   close(): void {
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {
+      // Best-effort WAL checkpoint before closing.
+    }
     this.db.close();
   }
 

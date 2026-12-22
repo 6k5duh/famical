@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -513,4 +513,51 @@ test('NAS ZIP builder packages required runtime files including manage_users.mjs
   assert.ok(zipText.includes('scripts/manage_users.mjs'));
   assert.ok(zipText.includes('native/assets/calendar.dat'));
   assert.ok(hashPasswordSync('verify-hash-123456').startsWith('scrypt:32768:8:1$'));
+});
+
+test('server.ts shuts down gracefully with exit code 0 on SIGTERM', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'famical-sigterm-'));
+  const port = 34000 + Math.floor(Math.random() * 10000);
+  const child = spawn(process.execPath, ['--no-warnings=ExperimentalWarning', 'server.ts'], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DATA_DIR: dataDir,
+      COOKIE_SECURE: 'false',
+      INITIAL_ADMIN_PASSWORD: 'sigterm-test-password-123',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      let stdout = '';
+      const timer = setTimeout(() => reject(new Error('Server did not start in time')), 5000);
+      child.stdout.on('data', (chunk) => {
+        stdout += chunk.toString('utf8');
+        if (stdout.includes(`running at http://0.0.0.0:${port}`)) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Server exited early with code ${code}`));
+      });
+    });
+
+    const ver = await fetch(`http://127.0.0.1:${port}/api/version`);
+    assert.equal(ver.status, 200);
+
+    const exitPromise = new Promise((resolve) => {
+      child.once('exit', (code, signal) => resolve({ code, signal }));
+    });
+    child.kill('SIGTERM');
+    const result = await exitPromise;
+    assert.equal(result.code, 0);
+    assert.equal(result.signal, null);
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 });

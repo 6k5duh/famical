@@ -3,6 +3,7 @@
 # 사용 예 (DSM 작업 스케줄러 사용자 정의 스크립트):
 #   /volume1/docker/famical/scripts/nas-auto-update.sh
 set -eu
+export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
 
 PROJECT_DIR="${1:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
 cd "$PROJECT_DIR"

@@ -161,8 +161,38 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const PORT = Number(process.env.PORT) || 3000;
   const HOST = '0.0.0.0';
-  const { app } = createApp();
-  app.listen(PORT, HOST, () => {
+  const { app, store } = createApp();
+  const server = app.listen(PORT, HOST, () => {
     console.log(`Famical v${VERSION} running at http://${HOST}:${PORT}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[Famical] Received ${signal}, shutting down gracefully...`);
+    const forceTimer = setTimeout(() => {
+      try {
+        store.close();
+      } catch {
+        // Ignore close error on forced timeout.
+      }
+      process.exit(0);
+    }, 8000);
+    forceTimer.unref();
+
+    server.close(() => {
+      clearTimeout(forceTimer);
+      try {
+        store.close();
+      } catch (err) {
+        console.error('[Famical] Error closing database:', err);
+      }
+      process.exit(0);
+    });
+    server.closeIdleConnections?.();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
