@@ -93,6 +93,7 @@ function createZipBuffer(entries: ZipEntry[]): Buffer {
 const NAS_ITEMS = [
   'VERSION',
   'compose.yaml',
+  'compose.ghcr.yaml',
   'Dockerfile',
   '.dockerignore',
   'setupmanual.md',
@@ -107,6 +108,7 @@ const NAS_ITEMS = [
   'views',
   'static',
   'scripts/manage_users.mjs',
+  'scripts/nas-auto-update.sh',
   'native/assets/calendar.dat',
 ];
 

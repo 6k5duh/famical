@@ -183,6 +183,23 @@ https://실제캘린더도메인/api/version
 
 이후 업데이트는 프로젝트를 중지하고 같은 소스 폴더의 소스 파일을 교체한 다음 이미지를 빌드하고 컨테이너를 재생성합니다. 본인이 설정한 `initial-admin.env`는 덮어쓰지 않습니다. 단순 재시작만으로는 이미지 안의 코드가 바뀌지 않습니다. 서버 시작 시 기존 SQLite 데이터베이스의 스키마를 자동으로 갱신합니다.
 
+### GitHub 커밋 시 자동 업데이트 (GHCR + DSM 작업 스케줄러, 권장)
+
+`main` 브랜치에 푸시할 때마다 GitHub Actions가 최신 Docker 이미지(`ghcr.io/6k5duh/famical:latest`)를 자동 빌드·배포합니다. NAS의 SSH 포트를 열지 않고도 아래 1회 설정만으로 최신 버전을 자동 반영할 수 있습니다.
+
+1. `/volume1/docker/famical/` 폴더에 저장소의 `compose.ghcr.yaml`과 `scripts/nas-auto-update.sh`를 복사합니다. (기존 `initial-admin.env`와 `famical-data` 볼륨은 그대로 유지합니다.)
+   - Container Manager GUI에서 이 구성으로 관리하려면 기존 프로젝트의 `compose.yaml` 내용을 `compose.ghcr.yaml` 내용으로 교체해도 됩니다.
+2. **DSM 제어판 → 작업 스케줄러 → 생성 → 예약된 작업 → 사용자 정의 스크립트**:
+   - **일반**: 작업 이름 `famical-auto-update`, 사용자 `root`
+   - **스케줄**: 매일 반복, 예: **5분~15분마다** (또는 매시간)
+   - **작업 설정 → 사용자 정의 스크립트**:
+
+```sh
+sh /volume1/docker/famical/scripts/nas-auto-update.sh /volume1/docker/famical
+```
+
+새 이미지가 올라온 경우에만 컨테이너를 자동으로 교체하며, 변경이 없으면 재시작하지 않습니다. 구버전 `famical` 미사용 이미지도 자동으로 정리합니다.
+
 초기 관리자 비밀번호는 최초 계정 생성에만 쓰입니다. 비밀번호 변경은 로그인 후 화면에서 합니다. 비밀번호를 잊었을 때는 필요 시 컨테이너 터미널(`/bin/sh`)에서 아래 복구 명령을 실행합니다.
 
 ```sh

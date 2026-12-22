@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: famical-release-${{ github.ref }}
@@ -110,9 +111,51 @@ jobs:
           path: release-artifacts/*.zip
           retention-days: 7
 
+  publish-image:
+    if: github.ref == 'refs/heads/main'
+    needs: [build-nas]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare image tags
+        id: meta
+        env:
+          NAS_VERSION: ${{ needs.build-nas.outputs.version }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          {
+            echo "image=${IMAGE}"
+            echo "tags<<EOF"
+            echo "${IMAGE}:latest"
+            echo "${IMAGE}:${NAS_VERSION}"
+            echo "${IMAGE}:sha-${SHORT_SHA}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build and push GHCR Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: versioned
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            FAMICAL_VERSION=${{ needs.build-nas.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [build-nas, build-android, build-windows]
+    needs: [build-nas, publish-image, build-android, build-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download build artifacts
@@ -134,10 +177,12 @@ jobs:
           FILES=(famical-nas-*.zip famical-android-*.apk famical-windows-*.zip)
           test "${#FILES[@]}" -gt 0
           sha256sum "${FILES[@]}" > SHA256SUMS
+          IMAGE="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
           TAG="latest-release"
           TITLE="달력 최신 릴리스 (NAS v${NAS_VERSION} · Android v${ANDROID_VERSION} · Windows v${WINDOWS_VERSION})"
           NOTES=$(cat <<EOF
           최신 빌드 파일 다운로드:
+          - **NAS Docker 이미지 (GHCR)**: \`${IMAGE}:latest\` (\`${IMAGE}:${NAS_VERSION}\`)
           - **NAS 웹앱 ZIP**: \`famical-nas-${NAS_VERSION}.zip\` (\`famical-nas-latest.zip\`)
           - **Android APK**: \`famical-android-${ANDROID_VERSION}.apk\` (\`famical-android-latest.apk\`)
           - **Windows x64 ZIP**: \`famical-windows-${WINDOWS_VERSION}-x64.zip\` (\`famical-windows-x64-latest.zip\`)

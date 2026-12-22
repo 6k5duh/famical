@@ -54,6 +54,8 @@ FAMICAL_VERSION="$(cat VERSION)" docker compose up -d --build
 
 NAS 서버를 릴리스할 때는 루트의 `VERSION`을 수정한 뒤 `node --no-warnings=ExperimentalWarning scripts/package_nas.mjs /tmp/famical-dist`를 실행합니다. 출력된 `famical-nas-<버전>.zip`을 해당 버전의 GitHub Release에 첨부하세요. Windows 및 Android 앱 버전은 각 앱의 배포 기준을 따릅니다.
 
+`main` 브랜치에 푸시하면 GitHub Actions가 `ghcr.io/6k5duh/famical:latest` 이미지도 자동으로 빌드·배포합니다. Synology NAS에서 [compose.ghcr.yaml](compose.ghcr.yaml)과 [nas-auto-update.sh](scripts/nas-auto-update.sh)를 사용하면 포트 개방 없이 자동 업데이트할 수 있습니다. ([설정 방법](setupmanual.md#github-커밋-시-자동-업데이트-ghcr--dsm-작업-스케줄러-권장))
+
 ## 로컬 개발
 
 Node.js 22 기준입니다. 아래 쿠키 설정은 로컬 HTTP 개발용입니다.

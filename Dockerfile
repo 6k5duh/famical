@@ -12,6 +12,8 @@ COPY --chown=calendar:calendar native/assets/calendar.dat ./native/assets/calend
 USER calendar
 ENV NODE_ENV=production PORT=8000 DATA_DIR=/data
 EXPOSE 8000
+LABEL org.opencontainers.image.source="https://github.com/6k5duh/famical"
+LABEL org.opencontainers.image.description="Famical family calendar NAS web server"
 CMD ["node", "--no-warnings=ExperimentalWarning", "server.ts"]
 
 FROM app AS versioned

@@ -1,0 +1,29 @@
+# Synology NAS 자동 업데이트용 Compose 파일 (GHCR 사전 빌드 이미지 사용)
+# 기존 famical-data 볼륨과 initial-admin.env를 그대로 유지합니다.
+services:
+  calendar:
+    image: ghcr.io/6k5duh/famical:latest
+    container_name: famical
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8000"
+    env_file:
+      - ./initial-admin.env
+    environment:
+      DATA_DIR: /data
+      # DSM is the single reverse proxy. Keep the published port on loopback.
+      TRUSTED_PROXY_HOPS: "1"
+      COOKIE_SECURE: "true"
+      TZ: Asia/Seoul
+    volumes:
+      - calendar-data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+volumes:
+  calendar-data:
+    name: famical-data
