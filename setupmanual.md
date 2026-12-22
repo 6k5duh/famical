@@ -36,12 +36,18 @@ docker/famical/
 ├── compose.yaml
 ├── VERSION
 ├── Dockerfile
-├── app.py
-├── server/
-├── requirements.txt
+├── package.json
+├── package-lock.json
+├── tsconfig.json
+├── server.ts
+├── src/
+├── scripts/
+│   └── manage_users.mjs
 ├── initial-admin.env.example
-├── templates/
-│   └── index.html
+├── views/
+│   └── index.ejs
+├── native/
+│   └── assets/calendar.dat
 └── static/
     ├── app.js
     ├── calendar-layout.mjs
@@ -180,7 +186,7 @@ https://실제캘린더도메인/api/version
 초기 관리자 비밀번호는 최초 계정 생성에만 쓰입니다. 비밀번호 변경은 로그인 후 화면에서 합니다. 비밀번호를 잊었을 때는 필요 시 컨테이너 터미널(`/bin/sh`)에서 아래 복구 명령을 실행합니다.
 
 ```sh
-python app.py reset-password admin
+node --no-warnings=ExperimentalWarning scripts/manage_users.mjs reset-password admin
 ```
 
 ## 개발자용 CLI (NAS GUI 설치에는 필요하지 않음)

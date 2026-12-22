@@ -8,13 +8,13 @@ import {
   utcMsToIso,
   weekdayMon0,
 } from './calendarData.ts';
-import {
-  store,
-  type CalendarType,
-  type EventCategory,
-  type EventRecord,
-  type EventVisibility,
-  type UserProfile,
+import type {
+  CalendarType,
+  EventCategory,
+  EventRecord,
+  EventVisibility,
+  SqliteStore,
+  UserProfile,
 } from './store.ts';
 
 const DAY_MS = 86_400_000;
@@ -146,273 +146,290 @@ export interface WriteEventResult {
 }
 
 export function writeEvent(
+  store: SqliteStore,
   currentUser: UserProfile,
   eid: number | null,
   payload: Record<string, unknown>,
   method: 'POST' | 'PUT' | 'DELETE',
 ): WriteEventResult {
-  let old: EventRecord | undefined;
-  if (eid !== null) {
-    const candidate = store.getEventById(eid);
-    if (!candidate || (candidate.visibility !== 'shared' && candidate.owner !== currentUser.id)) {
-      throw new HttpError(404);
+  return store.transaction(() => {
+    let old: EventRecord | undefined;
+    if (eid !== null) {
+      const candidate = store.getEventById(eid);
+      if (!candidate || (candidate.visibility !== 'shared' && candidate.owner !== currentUser.id)) {
+        throw new HttpError(404);
+      }
+      old = candidate;
+      if (old.owner !== currentUser.id && !currentUser.admin) {
+        throw new HttpError(403);
+      }
+      if (old.sync_readonly) {
+        return {
+          status: 409,
+          body: { error: '휴대전화의 반복 일정입니다. 원본 캘린더에서 수정·삭제해 주세요.' },
+        };
+      }
     }
-    old = candidate;
-    if (old.owner !== currentUser.id && !currentUser.admin) {
-      throw new HttpError(403);
+
+    if (method === 'DELETE') {
+      store.deleteEvent(eid!);
+      return { status: 200, body: { ok: true } };
     }
-    if (old.sync_readonly) {
-      return {
-        status: 409,
-        body: { error: '휴대전화의 반복 일정입니다. 원본 캘린더에서 수정·삭제해 주세요.' },
-      };
-    }
-  }
 
-  if (method === 'DELETE') {
-    store.deleteEvent(eid!);
-    return { status: 200, body: { ok: true } };
-  }
+    const rawTitle = payload.title ?? '';
+    const rawDay = payload.day ?? '';
+    const rawClock = payload.clock ?? '';
+    const rawNote = payload.note ?? '';
+    const kind = (payload.calendar_type ?? 'solar') as CalendarType;
+    const rawAnnual = payload.annual ?? false;
+    const rawLeap = payload.leap ?? false;
 
-  const title = String(payload.title ?? '').trim();
-  const day = String(payload.day ?? '');
-  const clock = String(payload.clock ?? '');
-  const note = String(payload.note ?? '');
-  const kind = (payload.calendar_type ?? 'solar') as CalendarType;
-  const rawAnnual = payload.annual ?? false;
-  const rawLeap = payload.leap ?? false;
-
-  if (
-    (kind !== 'solar' && kind !== 'lunar') ||
-    typeof rawAnnual !== 'boolean' ||
-    typeof rawLeap !== 'boolean'
-  ) {
-    throw new HttpError(400);
-  }
-  const annual: boolean = rawAnnual;
-  let leap: boolean = rawLeap;
-
-  const endDay = String(payload.end_day || day);
-  let visibility = (payload.visibility ?? 'shared') as EventVisibility;
-  const color = String(payload.color ?? 'sage');
-
-  if ((visibility !== 'shared' && visibility !== 'private') || !VALID_COLORS.has(color)) {
-    throw new HttpError(400);
-  }
-
-  if (eid !== null && old && (old.calendar_type !== kind || Boolean(old.annual) !== annual)) {
-    if (store.hasCalendarLinkForEvent(eid)) {
-      return {
-        status: 409,
-        body: {
-          error:
-            '연동 중인 일정의 날짜 기준·반복 설정은 변경할 수 없습니다. 새 일정으로 등록해 주세요.',
-        },
-      };
-    }
-  }
-
-  if (kind === 'solar') {
-    leap = false;
-  }
-
-  let startMs: number;
-  let endMs: number;
-  try {
-    startMs = calendarDateMs(day, kind, leap);
-    endMs = calendarDateMs(endDay, kind, leap);
-  } catch {
-    return {
-      status: 400,
-      body: { error: '날짜가 유효하지 않습니다. 음력은 윤달 여부도 확인해 주세요.' },
-    };
-  }
-
-  const diffDays = Math.round((endMs - startMs) / DAY_MS);
-  if (diffDays < 0 || diffDays > 365) {
-    return {
-      status: 400,
-      body: { error: '종료일은 시작일 이후여야 하며 일정 기간은 최대 366일입니다.' },
-    };
-  }
-
-  const hasEntries = Object.prototype.hasOwnProperty.call(payload, 'entries');
-  if (hasEntries && eid !== null) {
-    throw new HttpError(400);
-  }
-  const entries = hasEntries ? payload.entries : [{ title, clock }];
-  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 50 || note.length > 2000) {
-    throw new HttpError(400);
-  }
-
-  const titlesAndTimes: [string, string][] = [];
-  for (const entry of entries) {
-    if (!entry || typeof entry !== 'object') {
+    if (
+      typeof rawDay !== 'string' ||
+      typeof rawNote !== 'string' ||
+      (kind !== 'solar' && kind !== 'lunar') ||
+      typeof rawAnnual !== 'boolean' ||
+      typeof rawLeap !== 'boolean'
+    ) {
       throw new HttpError(400);
     }
-    const rawTitle = (entry as Record<string, unknown>).title;
-    const rawClock = (entry as Record<string, unknown>).clock ?? '';
-    if (typeof rawTitle !== 'string') throw new HttpError(400);
-    const trimmed = rawTitle.trim();
-    if (trimmed.length < 1 || trimmed.length > 100) throw new HttpError(400);
-    if (typeof rawClock !== 'string' || (rawClock && !CLOCK_PATTERN.test(rawClock))) {
+    const day = rawDay;
+    const note = rawNote;
+    const annual: boolean = rawAnnual;
+    let leap: boolean = rawLeap;
+
+    const rawEndDay = payload.end_day;
+    if (rawEndDay !== undefined && rawEndDay !== null && typeof rawEndDay !== 'string') {
       throw new HttpError(400);
     }
-    titlesAndTimes.push([trimmed, rawClock]);
-  }
+    const endDay = rawEndDay || day;
+    let visibility = (payload.visibility ?? 'shared') as EventVisibility;
+    const color = payload.color ?? 'sage';
 
-  const category = (payload.category ?? (old ? old.category : 'family')) as EventCategory;
-  if (category !== 'family' && category !== 'work' && category !== 'personal') {
-    throw new HttpError(400);
-  }
-  if (category === 'personal') {
-    if (old && old.owner !== currentUser.id) {
-      throw new HttpError(403);
+    if (
+      (visibility !== 'shared' && visibility !== 'private') ||
+      typeof color !== 'string' ||
+      !VALID_COLORS.has(color)
+    ) {
+      throw new HttpError(400);
     }
-    visibility = 'private';
-  }
 
-  const ids: number[] = [];
-  for (const [entryTitle, entryClock] of titlesAndTimes) {
-    const targetId = eid ?? store.nextEventId();
-    ids.push(targetId);
-    const record: EventRecord = {
-      id: targetId,
-      title: entryTitle,
-      day,
-      end_day: endDay,
-      clock: entryClock,
-      note,
-      calendar_type: kind,
-      annual: annual ? 1 : 0,
-      leap: leap ? 1 : 0,
-      visibility,
-      color,
-      category,
-      owner: old ? old.owner : currentUser.id,
-      sync_readonly: old ? old.sync_readonly : 0,
-    };
-    store.saveEvent(record, eid !== null);
-  }
+    if (eid !== null && old && (old.calendar_type !== kind || Boolean(old.annual) !== annual)) {
+      if (store.hasCalendarLinkForEvent(eid)) {
+        return {
+          status: 409,
+          body: {
+            error:
+              '연동 중인 일정의 날짜 기준·반복 설정은 변경할 수 없습니다. 새 일정으로 등록해 주세요.',
+          },
+        };
+      }
+    }
 
-  return { status: 200, body: { ok: true, ids } };
+    if (kind === 'solar') {
+      leap = false;
+    }
+
+    let startMs: number;
+    let endMs: number;
+    try {
+      startMs = calendarDateMs(day, kind, leap);
+      endMs = calendarDateMs(endDay, kind, leap);
+    } catch {
+      return {
+        status: 400,
+        body: { error: '날짜가 유효하지 않습니다. 음력은 윤달 여부도 확인해 주세요.' },
+      };
+    }
+
+    const diffDays = Math.round((endMs - startMs) / DAY_MS);
+    if (diffDays < 0 || diffDays > 365) {
+      return {
+        status: 400,
+        body: { error: '종료일은 시작일 이후여야 하며 일정 기간은 최대 366일입니다.' },
+      };
+    }
+
+    const hasEntries = Object.prototype.hasOwnProperty.call(payload, 'entries');
+    if (hasEntries && eid !== null) {
+      throw new HttpError(400);
+    }
+    const entries = hasEntries ? payload.entries : [{ title: rawTitle, clock: rawClock }];
+    if (!Array.isArray(entries) || entries.length < 1 || entries.length > 50 || note.length > 2000) {
+      throw new HttpError(400);
+    }
+
+    const titlesAndTimes: [string, string][] = [];
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') {
+        throw new HttpError(400);
+      }
+      const entryTitle = (entry as Record<string, unknown>).title;
+      const entryClock = (entry as Record<string, unknown>).clock ?? '';
+      if (typeof entryTitle !== 'string') throw new HttpError(400);
+      const trimmed = entryTitle.trim();
+      if (trimmed.length < 1 || trimmed.length > 100) throw new HttpError(400);
+      if (typeof entryClock !== 'string' || (entryClock && !CLOCK_PATTERN.test(entryClock))) {
+        throw new HttpError(400);
+      }
+      titlesAndTimes.push([trimmed, entryClock]);
+    }
+
+    const category = (payload.category ?? (old ? old.category : 'family')) as EventCategory;
+    if (category !== 'family' && category !== 'work' && category !== 'personal') {
+      throw new HttpError(400);
+    }
+    if (category === 'personal') {
+      if (old && old.owner !== currentUser.id) {
+        throw new HttpError(403);
+      }
+      visibility = 'private';
+    }
+
+    const ids: number[] = [];
+    for (const [entryTitle, entryClock] of titlesAndTimes) {
+      const targetId = eid ?? store.nextEventId();
+      ids.push(targetId);
+      const record: EventRecord = {
+        id: targetId,
+        title: entryTitle,
+        day,
+        end_day: endDay,
+        clock: entryClock,
+        note,
+        calendar_type: kind,
+        annual: annual ? 1 : 0,
+        leap: leap ? 1 : 0,
+        visibility,
+        color,
+        category,
+        owner: old ? old.owner : currentUser.id,
+        sync_readonly: old ? old.sync_readonly : 0,
+      };
+      store.saveEvent(record, eid !== null);
+    }
+
+    return { status: 200, body: { ok: true, ids } };
+  });
 }
 
-export const eventsRouter = Router();
+export function createEventsRouter(store: SqliteStore): Router {
+  const eventsRouter = Router();
 
-eventsRouter.get('/api/holidays', requireAuth, (req, res, next) => {
-  try {
-    const month = requestedMonth(req);
-    res.setHeader('Cache-Control', IMMUTABLE_MONTH_CACHE);
-    res.json(calendarData.holidaysForMonth(month));
-  } catch (err) {
-    next(err);
-  }
-});
-
-eventsRouter.get('/api/lunar-picker-month', requireAuth, (req, res, next) => {
-  try {
-    const stamp = requestedMonth(req);
-    const [year, month] = stamp.split('-').map(Number);
-    const leap = req.query.leap === '1';
-    res.setHeader('Cache-Control', IMMUTABLE_MONTH_CACHE);
-    res.json(calendarData.lunarPickerMonth(year, month, leap));
-  } catch (err) {
-    next(err);
-  }
-});
-
-eventsRouter.get('/api/lunar', requireAuth, (req, res, next) => {
-  try {
-    const stamp = requestedMonth(req);
-    const [year, month] = stamp.split('-').map(Number);
-    res.setHeader('Cache-Control', IMMUTABLE_MONTH_CACHE);
-    res.json(calendarData.lunarMonth(year, month));
-  } catch (err) {
-    next(err);
-  }
-});
-
-eventsRouter.get('/api/events', requireAuth, (req, res, next) => {
-  try {
-    const stamp = requestedMonth(req);
-    const uid = req.currentUser!.id;
-    const etag = `W/"ev-${store.eventsVersion}-${uid}-${stamp}"`;
-    res.setHeader('ETag', etag);
-    res.setHeader('Cache-Control', 'private, no-cache');
-    if (req.headers['if-none-match'] === etag) {
-      res.status(304).end();
-      return;
+  eventsRouter.get('/api/holidays', requireAuth, (req, res, next) => {
+    try {
+      const month = requestedMonth(req);
+      res.setHeader('Cache-Control', IMMUTABLE_MONTH_CACHE);
+      res.json(calendarData.holidaysForMonth(month));
+    } catch (err) {
+      next(err);
     }
+  });
 
-    const [year, month] = stamp.split('-').map(Number);
-    const first = `${stamp}-01`;
-    const last = `${stamp}-${String(daysInSolarMonth(year, month)).padStart(2, '0')}`;
+  eventsRouter.get('/api/lunar-picker-month', requireAuth, (req, res, next) => {
+    try {
+      const stamp = requestedMonth(req);
+      const [year, month] = stamp.split('-').map(Number);
+      const leap = req.query.leap === '1';
+      res.setHeader('Cache-Control', IMMUTABLE_MONTH_CACHE);
+      res.json(calendarData.lunarPickerMonth(year, month, leap));
+    } catch (err) {
+      next(err);
+    }
+  });
 
-    const result: Record<string, unknown>[] = [];
-    for (const event of store.listVisibleEvents(uid)) {
-      if (!event.annual && event.calendar_type === 'solar') {
-        const end = event.end_day || event.day;
-        if (event.day > last || end < first) continue;
+  eventsRouter.get('/api/lunar', requireAuth, (req, res, next) => {
+    try {
+      const stamp = requestedMonth(req);
+      const [year, month] = stamp.split('-').map(Number);
+      res.setHeader('Cache-Control', IMMUTABLE_MONTH_CACHE);
+      res.json(calendarData.lunarMonth(year, month));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  eventsRouter.get('/api/events', requireAuth, (req, res, next) => {
+    try {
+      const stamp = requestedMonth(req);
+      const uid = req.currentUser!.id;
+      const etag = `W/"ev-${store.eventsTag()}-${uid}-${stamp}"`;
+      res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', 'private, no-cache');
+      if (req.headers['if-none-match'] === etag) {
+        res.status(304).end();
+        return;
       }
-      for (const [start, end] of eventSpans(event, year)) {
-        if (start > last || end < first) continue;
-        for (const segment of calendarSegments(event, start, end)) {
-          if (segment.day <= last && segment.end_day >= first) {
-            result.push({
-              ...event,
-              source_day: event.day,
-              source_end_day: event.end_day,
-              ...segment,
-            });
+
+      const [year, month] = stamp.split('-').map(Number);
+      const first = `${stamp}-01`;
+      const last = `${stamp}-${String(daysInSolarMonth(year, month)).padStart(2, '0')}`;
+
+      const result: Record<string, unknown>[] = [];
+      for (const event of store.listVisibleEventsForRange(uid, first, last)) {
+        for (const [start, end] of eventSpans(event, year)) {
+          if (start > last || end < first) continue;
+          for (const segment of calendarSegments(event, start, end)) {
+            if (segment.day <= last && segment.end_day >= first) {
+              result.push({
+                ...event,
+                source_day: event.day,
+                source_end_day: event.end_day,
+                ...segment,
+              });
+            }
           }
         }
       }
+
+      result.sort((a, b) => {
+        const aDay = String(a.day);
+        const bDay = String(b.day);
+        if (aDay !== bDay) return aDay < bDay ? -1 : 1;
+        const aClock = String(a.clock);
+        const bClock = String(b.clock);
+        if (aClock !== bClock) return aClock < bClock ? -1 : 1;
+        return Number(a.id) - Number(b.id);
+      });
+
+      res.json(result);
+    } catch (err) {
+      next(err);
     }
+  });
 
-    result.sort((a, b) => {
-      const dayCmp = String(a.day).localeCompare(String(b.day));
-      if (dayCmp !== 0) return dayCmp;
-      const clockCmp = String(a.clock).localeCompare(String(b.clock));
-      if (clockCmp !== 0) return clockCmp;
-      return Number(a.id) - Number(b.id);
-    });
+  eventsRouter.post('/api/events', requireAuth, (req, res, next) => {
+    try {
+      const payload = req.body && typeof req.body === 'object' ? req.body : {};
+      const outcome = writeEvent(store, req.currentUser!, null, payload, 'POST');
+      res.status(outcome.status).json(outcome.body);
+    } catch (err) {
+      next(err);
+    }
+  });
 
-    res.json(result);
-  } catch (err) {
-    next(err);
-  }
-});
+  eventsRouter.put('/api/events/:eid', requireAuth, (req, res, next) => {
+    try {
+      const eid = Number(req.params.eid);
+      if (!Number.isInteger(eid) || eid <= 0) throw new HttpError(404);
+      const payload = req.body && typeof req.body === 'object' ? req.body : {};
+      const outcome = writeEvent(store, req.currentUser!, eid, payload, 'PUT');
+      res.status(outcome.status).json(outcome.body);
+    } catch (err) {
+      next(err);
+    }
+  });
 
-eventsRouter.post('/api/events', requireAuth, (req, res, next) => {
-  try {
-    const payload = req.body && typeof req.body === 'object' ? req.body : {};
-    const outcome = writeEvent(req.currentUser!, null, payload, 'POST');
-    res.status(outcome.status).json(outcome.body);
-  } catch (err) {
-    next(err);
-  }
-});
+  eventsRouter.delete('/api/events/:eid', requireAuth, (req, res, next) => {
+    try {
+      const eid = Number(req.params.eid);
+      if (!Number.isInteger(eid) || eid <= 0) throw new HttpError(404);
+      const outcome = writeEvent(store, req.currentUser!, eid, {}, 'DELETE');
+      res.status(outcome.status).json(outcome.body);
+    } catch (err) {
+      next(err);
+    }
+  });
 
-eventsRouter.put('/api/events/:eid', requireAuth, (req, res, next) => {
-  try {
-    const eid = Number(req.params.eid);
-    if (!Number.isInteger(eid) || eid <= 0) throw new HttpError(404);
-    const payload = req.body && typeof req.body === 'object' ? req.body : {};
-    const outcome = writeEvent(req.currentUser!, eid, payload, 'PUT');
-    res.status(outcome.status).json(outcome.body);
-  } catch (err) {
-    next(err);
-  }
-});
-
-eventsRouter.delete('/api/events/:eid', requireAuth, (req, res, next) => {
-  try {
-    const eid = Number(req.params.eid);
-    if (!Number.isInteger(eid) || eid <= 0) throw new HttpError(404);
-    const outcome = writeEvent(req.currentUser!, eid, {}, 'DELETE');
-    res.status(outcome.status).json(outcome.body);
-  } catch (err) {
-    next(err);
-  }
-});
+  return eventsRouter;
+}

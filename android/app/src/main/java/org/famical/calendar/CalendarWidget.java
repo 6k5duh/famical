@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
-import android.webkit.CookieManager;
 import android.widget.RemoteViews;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -74,7 +73,7 @@ public class CalendarWidget extends AppWidgetProvider {
             return;
         }
         String server=p.getString("server","");String cookie;
-        try { cookie=server.isEmpty()?null:CookieManager.getInstance().getCookie(server); }
+        try { cookie=server.isEmpty()?null:SessionCookies.get(context,server); }
         catch(RuntimeException e) { cookie=null; }
         String session=cookie==null?"":cookie;String fingerprint=hash(server+"\n"+session);
         boolean includePrivate=p.getBoolean("widget_private",false);
@@ -88,7 +87,7 @@ public class CalendarWidget extends AppWidgetProvider {
             String status;String lines=null,workLines=null,offLines=null,monthEvents=null;LocalDate today=LocalDate.now();
             try {
                 String origin=ServerAddress.normalize(server);
-                CalendarApi accountApi=new CalendarApi(origin,session,()->origin.equals(p.getString("server",""))&&session.equals(CookieManager.getInstance().getCookie(origin)));
+                CalendarApi accountApi=new CalendarApi(origin,session,()->origin.equals(p.getString("server",""))&&session.equals(SessionCookies.get(context,origin)));
                 org.json.JSONObject account=accountApi.me().optJSONObject("user");
                 if(account==null)throw new IllegalStateException("Login required");
                 AccountPreferences.store(p,account);
@@ -112,7 +111,7 @@ public class CalendarWidget extends AppWidgetProvider {
             String result=lines,resultWork=workLines,resultOff=offLines,markers=monthEvents,message=status;
             MAIN.post(()->{
                 String current=p.getString("server","");String currentCookie;
-                try { currentCookie=current.isEmpty()?"":CookieManager.getInstance().getCookie(current); }catch(RuntimeException e){currentCookie="";}
+                try { currentCookie=current.isEmpty()?"":SessionCookies.get(context,current); }catch(RuntimeException e){currentCookie="";}
                 if(includePrivate==p.getBoolean("widget_private",false) && autoSwitch==p.getBoolean("widget_auto_switch",false) && fingerprint.equals(hash(current+"\n"+(currentCookie==null?"":currentCookie)))) {
                     if(result!=null) {
                         if(result.isEmpty()) clear(p);

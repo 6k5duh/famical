@@ -35,7 +35,7 @@ jobs:
           version=$(tr -d '\r\n' < VERSION)
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           mkdir -p release-artifacts
-          npx tsx scripts/package_nas.mjs release-artifacts
+          node --no-warnings=ExperimentalWarning scripts/package_nas.mjs release-artifacts
           ls -la release-artifacts
       - uses: actions/upload-artifact@v4
         with:
@@ -64,14 +64,14 @@ jobs:
             yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
             "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           fi
-      - name: Build Android Release APK
+      - name: Test and Build Android Release APK
         id: apk
         run: |
           set -euo pipefail
           version=$(sed -nE "s/.*versionName '([^']+)'.*/\1/p" android/app/build.gradle | head -n1)
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           chmod +x android/gradlew
-          (cd android && ./gradlew assembleRelease --no-daemon --stacktrace)
+          (cd android && ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace)
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
           test -f "$APK_PATH"
           mkdir -p release-artifacts

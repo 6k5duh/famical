@@ -52,20 +52,18 @@ Git 체크아웃에서 `docker compose up -d --build`를 그대로 실행하면 
 FAMICAL_VERSION="$(cat VERSION)" docker compose up -d --build
 ```
 
-NAS 서버를 릴리스할 때는 루트의 `VERSION`을 수정한 뒤 `python scripts/package_nas.py /tmp/famical-dist`를 실행합니다. 출력된 `famical-nas-<버전>.zip`을 해당 버전의 GitHub Release에 첨부하세요. Windows 및 Android 앱 버전은 각 앱의 배포 기준을 따릅니다.
+NAS 서버를 릴리스할 때는 루트의 `VERSION`을 수정한 뒤 `node --no-warnings=ExperimentalWarning scripts/package_nas.mjs /tmp/famical-dist`를 실행합니다. 출력된 `famical-nas-<버전>.zip`을 해당 버전의 GitHub Release에 첨부하세요. Windows 및 Android 앱 버전은 각 앱의 배포 기준을 따릅니다.
 
 ## 로컬 개발
 
-Python 3.12 기준입니다. 아래 쿠키 설정은 로컬 HTTP 개발용입니다.
+Node.js 22 기준입니다. 아래 쿠키 설정은 로컬 HTTP 개발용입니다.
 
 ```sh
-python -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
+npm ci
 export DATA_DIR="$PWD/data"
 export COOKIE_SECURE=false
-python app.py add-user admin --name '관리자' --admin
-gunicorn --bind 127.0.0.1:3000 --workers 1 --threads 4 'app:create_app()'
+npm run account -- add-user admin --name '관리자' --admin
+npm start
 ```
 
 http://127.0.0.1:3000 에 접속합니다. 관리자 로그인 후 가족 계정 관리에서 계정을 추가합니다. 초기 환경 변수는 계정이 하나도 없을 때만 사용하며 기존 비밀번호를 덮어쓰지 않습니다.
@@ -73,19 +71,13 @@ http://127.0.0.1:3000 에 접속합니다. 관리자 로그인 후 가족 계정
 ## 테스트
 
 ```sh
-python -m unittest -v test_app test_native_sync
-node --test test_calendar_layout.mjs test_preferences.cjs
+npm run build
+npm test
 ```
 
-테스트는 `create_app({"DATA_DIR": 임시_디렉터리})`로 앱마다 별도 SQLite와 세션 키를 생성합니다. 실제 비밀번호·일정 DB·세션 키는 저장소에 포함하지 않습니다.
+테스트는 `createApp({ dataDir: 임시_디렉터리 })`로 앱마다 별도 SQLite와 세션 키를 생성합니다. 실제 비밀번호·일정 DB·세션 키는 저장소에 포함하지 않습니다.
 
-서버를 시작하면 `server/database.py`의 마이그레이션이 SQLite의 `PRAGMA user_version`을 읽고 필요한 변경을 한 트랜잭션에서 적용합니다. 새 스키마가 필요하면 기존 마이그레이션 뒤에 추가합니다.
-
-서버 코드와 Python 테스트는 Ruff로 포맷합니다.
-
-```sh
-ruff format app.py server test_app.py test_native_sync.py
-```
+서버를 시작하면 `src/store.ts`의 마이그레이션이 SQLite의 `PRAGMA user_version`을 읽고 필요한 변경을 한 트랜잭션에서 적용합니다. 새 스키마가 필요하면 기존 마이그레이션 뒤에 추가합니다.
 
 ## 제한
 

@@ -106,6 +106,7 @@ const NAS_ITEMS = [
   'src',
   'views',
   'static',
+  'scripts/manage_users.mjs',
   'native/assets/calendar.dat',
 ];
 

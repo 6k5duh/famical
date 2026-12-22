@@ -4,6 +4,10 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+# Node / build / Gradle caches
+node_modules/
+dist/
+.gradle/
 # Local configuration and authentication
 .env
 .env.*

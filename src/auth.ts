@@ -3,11 +3,12 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import {
   USERNAME_PATTERN,
   hashPassword,
+  isUniqueConstraintError,
   sessionDigest,
-  store,
   toUserProfile,
   verifyPassword,
   type ShiftTeam,
+  type SqliteStore,
   type UserProfile,
 } from './store.ts';
 
@@ -25,7 +26,7 @@ const LOGIN_ACCOUNT_IP_LIMIT = 10;
 const LOGIN_IP_LIMIT = 30;
 const REMEMBER_DAYS = 90;
 const NORMAL_DAYS = 7;
-const SESSION_COOKIE_NAME = 'famical_session';
+export const SESSION_COOKIE_NAME = 'session';
 
 export interface SessionData {
   uid?: number;
@@ -33,6 +34,11 @@ export interface SessionData {
   device?: string;
   expires_at?: number;
   permanent?: boolean;
+}
+
+export interface AuthOptions {
+  cookieSecure?: boolean;
+  allowIframePreview?: boolean;
 }
 
 declare global {
@@ -57,25 +63,19 @@ export class HttpError extends Error {
   }
 }
 
-function signPayload(data: SessionData): string {
+function signPayload(secret: string, data: SessionData): string {
   const encoded = Buffer.from(JSON.stringify(data), 'utf8').toString('base64url');
-  const sig = crypto
-    .createHmac('sha256', store.sessionSecret)
-    .update(encoded)
-    .digest('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
-function verifyPayload(raw: string | undefined): SessionData {
+function verifyPayload(secret: string, raw: string | undefined): SessionData {
   if (!raw || typeof raw !== 'string') return {};
   const dot = raw.indexOf('.');
   if (dot <= 0) return {};
   const encoded = raw.slice(0, dot);
   const sig = raw.slice(dot + 1);
-  const expected = crypto
-    .createHmac('sha256', store.sessionSecret)
-    .update(encoded)
-    .digest('base64url');
+  const expected = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return {};
@@ -86,35 +86,6 @@ function verifyPayload(raw: string | undefined): SessionData {
     return {};
   }
   return {};
-}
-
-function isHttpsRequest(req: Request): boolean {
-  if (process.env.COOKIE_SECURE === 'true') return true;
-  if (req.secure) return true;
-  const proto = req.headers['x-forwarded-proto'];
-  if (typeof proto === 'string' && proto.split(',')[0].trim() === 'https') return true;
-  return false;
-}
-
-function buildCookieHeader(req: Request, value: string, maxAgeSec?: number): string {
-  const secure = isHttpsRequest(req);
-  const parts = [
-    `${SESSION_COOKIE_NAME}=${value}`,
-    'Path=/',
-    'HttpOnly',
-    secure ? 'SameSite=None' : 'SameSite=Lax',
-  ];
-  if (secure) {
-    parts.push('Secure');
-    parts.push('Partitioned');
-  }
-  if (typeof maxAgeSec === 'number') {
-    parts.push(`Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`);
-    if (maxAgeSec === 0) {
-      parts.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
-    }
-  }
-  return parts.join('; ');
 }
 
 function appendSetCookie(res: Response, cookieStr: string): void {
@@ -144,69 +115,6 @@ export function setSessionField<K extends keyof SessionData>(
   req.sessionCleared = false;
 }
 
-export function sessionMiddleware(req: Request, res: Response, next: NextFunction): void {
-  const raw = req.cookies?.[SESSION_COOKIE_NAME];
-  req.famicalSession = verifyPayload(raw);
-  req.sessionDirty = false;
-  req.sessionCleared = false;
-  req.currentUser = null;
-
-  const origWriteHead = res.writeHead.bind(res) as typeof res.writeHead;
-  let committed = false;
-  const commit = () => {
-    if (committed) return;
-    committed = true;
-    if (!req.sessionDirty) return;
-    if (req.sessionCleared && Object.keys(req.famicalSession).length === 0) {
-      appendSetCookie(res, buildCookieHeader(req, '', 0));
-      return;
-    }
-    const token = signPayload(req.famicalSession);
-    let maxAge: number | undefined;
-    if (req.famicalSession.permanent && typeof req.famicalSession.expires_at === 'number') {
-      maxAge = Math.max(0, req.famicalSession.expires_at - Math.floor(Date.now() / 1000));
-    }
-    appendSetCookie(res, buildCookieHeader(req, token, maxAge));
-  };
-
-  res.writeHead = ((...args: Parameters<typeof res.writeHead>) => {
-    commit();
-    return origWriteHead(...args);
-  }) as typeof res.writeHead;
-
-  next();
-}
-
-export function authContextMiddleware(req: Request, _res: Response, next: NextFunction): void {
-  if (!req.path.startsWith('/api/')) {
-    next();
-    return;
-  }
-  const nowSec = Date.now() / 1000;
-  store.maybePruneExpiredSessions(nowSec);
-  req.currentUser = null;
-
-  const { uid, device } = req.famicalSession;
-  if (typeof uid !== 'number') {
-    next();
-    return;
-  }
-  if (typeof device === 'string' && device.length > 0) {
-    const digest = sessionDigest(device);
-    const sess = store.getDeviceSession(digest);
-    if (sess && sess.userId === uid && sess.expiresAt > nowSec) {
-      const user = store.getUserById(uid);
-      if (user) {
-        req.currentUser = toUserProfile(user);
-        next();
-        return;
-      }
-    }
-  }
-  clearSession(req);
-  next();
-}
-
 export function csrfMiddleware(req: Request, _res: Response, next: NextFunction): void {
   if (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') {
     const headerToken = req.get('X-CSRF-Token') || '';
@@ -234,170 +142,289 @@ function getClientIp(req: Request): string {
   return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
 }
 
-function forgetDevice(req: Request): void {
-  const token = req.famicalSession.device;
-  if (typeof token === 'string' && token.length > 0) {
-    store.deleteDeviceSession(sessionDigest(token));
+export function createAuth(store: SqliteStore, options: AuthOptions = {}) {
+  const allowIframePreview = Boolean(options.allowIframePreview);
+
+  function isSecureCookie(req: Request): boolean {
+    if (typeof options.cookieSecure === 'boolean') return options.cookieSecure;
+    return req.secure;
   }
-}
 
-export const authRouter = Router();
-
-authRouter.get('/api/me', (req, res) => {
-  if (!req.famicalSession.csrf) {
-    setSessionField(req, 'csrf', crypto.randomBytes(32).toString('hex'));
+  function buildCookieHeader(req: Request, value: string, maxAgeSec?: number): string {
+    const secure = isSecureCookie(req);
+    const sameSiteNone = allowIframePreview && secure;
+    const parts = [
+      `${SESSION_COOKIE_NAME}=${value}`,
+      'Path=/',
+      'HttpOnly',
+      sameSiteNone ? 'SameSite=None' : 'SameSite=Lax',
+    ];
+    if (secure) {
+      parts.push('Secure');
+      if (sameSiteNone) {
+        parts.push('Partitioned');
+      }
+    }
+    if (typeof maxAgeSec === 'number') {
+      parts.push(`Max-Age=${Math.max(0, Math.floor(maxAgeSec))}`);
+      if (maxAgeSec === 0) {
+        parts.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+      }
+    }
+    return parts.join('; ');
   }
-  res.json({ user: req.currentUser, csrf: req.famicalSession.csrf });
-});
 
-authRouter.post('/api/login', async (req, res, next) => {
-  try {
-    const data = req.body && typeof req.body === 'object' ? req.body : {};
-    const name = String(data.username ?? '').slice(0, 80);
-    const password = String(data.password ?? '');
-    const hasRemember = Object.prototype.hasOwnProperty.call(data, 'remember');
-    const remember = data.remember;
-    if (hasRemember && typeof remember !== 'boolean') {
-      throw new HttpError(400);
+  function forgetDevice(req: Request): void {
+    const token = req.famicalSession.device;
+    if (typeof token === 'string' && token.length > 0) {
+      store.deleteDeviceSession(sessionDigest(token));
     }
+  }
 
-    const ip = getClientIp(req);
-    const attempt = store.reserveLoginAttempt(
-      ip,
-      name,
-      LOGIN_WINDOW_SECONDS,
-      LOGIN_IP_LIMIT,
-      LOGIN_ACCOUNT_IP_LIMIT,
-    );
-    if (!attempt.ok) {
-      const minutes = Math.ceil(attempt.retryAfter / 60);
-      throw new HttpError(
-        429,
-        `이 IP에서 로그인 시도가 많습니다. ${minutes}분 후 다시 시도해 주세요.`,
-        attempt.retryAfter,
-      );
-    }
-
-    const account = store.findUserByUsername(name);
-    const storedHash = account ? account.password : store.dummyHash;
-    const matched = await verifyPassword(password, storedHash);
-
-    if (!matched || !account) {
-      res.status(401).json({ error: '아이디 또는 비밀번호가 맞지 않습니다.' });
-      return;
-    }
-
-    const latestAccount = store.getUserById(account.id);
-    if (!latestAccount || latestAccount.password !== storedHash) {
-      throw new HttpError(401);
-    }
-
-    store.clearLoginAttemptOnSuccess(ip, name, attempt.id);
-    forgetDevice(req);
-
-    const token = crypto.randomBytes(32).toString('base64url');
-    const lifetimeDays = remember ? REMEMBER_DAYS : NORMAL_DAYS;
-    const expiresAt = Math.floor(Date.now() / 1000) + lifetimeDays * 86400;
-    store.putDeviceSession(sessionDigest(token), latestAccount.id, expiresAt);
-
-    req.famicalSession = {
-      uid: latestAccount.id,
-      csrf: crypto.randomBytes(32).toString('hex'),
-      device: token,
-      expires_at: expiresAt,
-      permanent: remember !== false,
-    };
-    req.sessionDirty = true;
+  function sessionMiddleware(req: Request, res: Response, next: NextFunction): void {
+    const raw = req.cookies?.[SESSION_COOKIE_NAME];
+    req.famicalSession = verifyPayload(store.sessionSecret, raw);
+    req.sessionDirty = false;
     req.sessionCleared = false;
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
+    req.currentUser = null;
+
+    const origWriteHead = res.writeHead.bind(res) as typeof res.writeHead;
+    let committed = false;
+    const commit = () => {
+      if (committed) return;
+      committed = true;
+      if (!req.sessionDirty) return;
+      if (req.sessionCleared && Object.keys(req.famicalSession).length === 0) {
+        appendSetCookie(res, buildCookieHeader(req, '', 0));
+        return;
+      }
+      const token = signPayload(store.sessionSecret, req.famicalSession);
+      let maxAge: number | undefined;
+      if (req.famicalSession.permanent && typeof req.famicalSession.expires_at === 'number') {
+        maxAge = Math.max(0, req.famicalSession.expires_at - Math.floor(Date.now() / 1000));
+      }
+      appendSetCookie(res, buildCookieHeader(req, token, maxAge));
+    };
+
+    res.writeHead = ((...args: Parameters<typeof res.writeHead>) => {
+      commit();
+      return origWriteHead(...args);
+    }) as typeof res.writeHead;
+
+    next();
   }
-});
 
-authRouter.post('/api/logout', (req, res) => {
-  forgetDevice(req);
-  clearSession(req);
-  res.json({ ok: true });
-});
-
-authRouter.put('/api/preferences', requireAuth, (req, res, next) => {
-  try {
-    const data = req.body && typeof req.body === 'object' ? req.body : {};
-    const team = data.shift_team;
-    const enabled = data.shift_on;
-    if (!['A', 'B', 'none'].includes(team) || typeof enabled !== 'boolean') {
-      throw new HttpError(400);
-    }
-    const uid = req.currentUser!.id;
-    const updated = store.updateUserPreferences(uid, team as ShiftTeam, enabled);
-    if (!updated) throw new HttpError(401);
-    req.currentUser = toUserProfile(updated);
-    res.json({ user: req.currentUser });
-  } catch (err) {
-    next(err);
-  }
-});
-
-authRouter.post('/api/password', requireAuth, async (req, res, next) => {
-  try {
-    const data = req.body && typeof req.body === 'object' ? req.body : {};
-    const oldPassword = String(data.old ?? '');
-    const newPassword = String(data.new ?? '');
-    if (newPassword.length < 12 || newPassword.length > 200) {
-      throw new HttpError(400);
-    }
-    const uid = req.currentUser!.id;
-    const account = store.getUserById(uid);
-    if (!account) throw new HttpError(401);
-    if (!(await verifyPassword(oldPassword, account.password))) {
-      res.status(400).json({ error: '현재 비밀번호가 맞지 않습니다.' });
+  function authContextMiddleware(req: Request, _res: Response, next: NextFunction): void {
+    if (!req.path.startsWith('/api/')) {
+      next();
       return;
     }
-    store.updateUserPassword(uid, await hashPassword(newPassword));
-    store.deleteUserSessions(uid);
+    const nowSec = Date.now() / 1000;
+    store.maybePruneExpiredSessions(nowSec);
+    req.currentUser = null;
+
+    const { uid, device } = req.famicalSession;
+    if (typeof uid !== 'number') {
+      next();
+      return;
+    }
+    if (typeof device === 'string' && device.length > 0) {
+      const digest = sessionDigest(device);
+      const sess = store.getDeviceSession(digest);
+      if (sess && sess.userId === uid && sess.expiresAt > nowSec) {
+        const user = store.getUserById(uid);
+        if (user) {
+          req.currentUser = toUserProfile(user);
+          next();
+          return;
+        }
+      }
+    }
+    clearSession(req);
+    next();
+  }
+
+  const authRouter = Router();
+
+  authRouter.get('/api/me', (req, res) => {
+    if (!req.famicalSession.csrf) {
+      setSessionField(req, 'csrf', crypto.randomBytes(32).toString('hex'));
+    }
+    res.json({ user: req.currentUser, csrf: req.famicalSession.csrf });
+  });
+
+  authRouter.post('/api/login', async (req, res, next) => {
+    try {
+      const data = req.body && typeof req.body === 'object' ? req.body : {};
+      const name = String(data.username ?? '').slice(0, 80);
+      const password = String(data.password ?? '');
+      const hasRemember = Object.prototype.hasOwnProperty.call(data, 'remember');
+      const remember = data.remember;
+      if (hasRemember && typeof remember !== 'boolean') {
+        throw new HttpError(400);
+      }
+
+      const ip = getClientIp(req);
+      const attempt = store.reserveLoginAttempt(
+        ip,
+        name,
+        LOGIN_WINDOW_SECONDS,
+        LOGIN_IP_LIMIT,
+        LOGIN_ACCOUNT_IP_LIMIT,
+      );
+      if (!attempt.ok) {
+        const minutes = Math.ceil(attempt.retryAfter / 60);
+        throw new HttpError(
+          429,
+          `이 IP에서 로그인 시도가 많습니다. ${minutes}분 후 다시 시도해 주세요.`,
+          attempt.retryAfter,
+        );
+      }
+
+      const account = store.findUserByUsername(name);
+      const storedHash = account ? account.password : store.dummyHash;
+      const matched = await verifyPassword(password, storedHash);
+
+      if (!matched || !account) {
+        res.status(401).json({ error: '아이디 또는 비밀번호가 맞지 않습니다.' });
+        return;
+      }
+
+      const token = crypto.randomBytes(32).toString('base64url');
+      const lifetimeDays = remember ? REMEMBER_DAYS : NORMAL_DAYS;
+      const expiresAt = Math.floor(Date.now() / 1000) + lifetimeDays * 86400;
+
+      const latestAccount = store.transaction(() => {
+        const current = store.getUserById(account.id);
+        if (!current || current.password !== storedHash) {
+          return null;
+        }
+        store.clearLoginAttemptOnSuccess(ip, name, attempt.id);
+        forgetDevice(req);
+        store.putDeviceSession(sessionDigest(token), current.id, expiresAt);
+        return current;
+      });
+      if (!latestAccount) {
+        throw new HttpError(401);
+      }
+
+      req.famicalSession = {
+        uid: latestAccount.id,
+        csrf: crypto.randomBytes(32).toString('hex'),
+        device: token,
+        expires_at: expiresAt,
+        permanent: remember !== false,
+      };
+      req.sessionDirty = true;
+      req.sessionCleared = false;
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  authRouter.post('/api/logout', (req, res) => {
+    forgetDevice(req);
     clearSession(req);
     res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+  });
 
-authRouter.get('/api/users', requireAuth, (req, res, next) => {
-  if (!req.currentUser!.admin) {
-    next(new HttpError(403));
-    return;
-  }
-  res.json(store.listUsers());
-});
+  authRouter.put('/api/preferences', requireAuth, (req, res, next) => {
+    try {
+      const data = req.body && typeof req.body === 'object' ? req.body : {};
+      const team = data.shift_team;
+      const enabled = data.shift_on;
+      if (!['A', 'B', 'none'].includes(team) || typeof enabled !== 'boolean') {
+        throw new HttpError(400);
+      }
+      const uid = req.currentUser!.id;
+      const updated = store.updateUserPreferences(uid, team as ShiftTeam, enabled);
+      if (!updated) throw new HttpError(401);
+      req.currentUser = toUserProfile(updated);
+      res.json({ user: req.currentUser });
+    } catch (err) {
+      next(err);
+    }
+  });
 
-authRouter.post('/api/users', requireAuth, async (req, res, next) => {
-  try {
+  authRouter.post('/api/password', requireAuth, async (req, res, next) => {
+    try {
+      const data = req.body && typeof req.body === 'object' ? req.body : {};
+      const oldPassword = String(data.old ?? '');
+      const newPassword = String(data.new ?? '');
+      if (newPassword.length < 12 || newPassword.length > 200) {
+        throw new HttpError(400);
+      }
+      const uid = req.currentUser!.id;
+      const account = store.getUserById(uid);
+      if (!account) throw new HttpError(401);
+      if (!(await verifyPassword(oldPassword, account.password))) {
+        res.status(400).json({ error: '현재 비밀번호가 맞지 않습니다.' });
+        return;
+      }
+      const nextHash = await hashPassword(newPassword);
+      store.transaction(() => {
+        store.updateUserPassword(uid, nextHash);
+        store.deleteUserSessions(uid);
+      });
+      clearSession(req);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  authRouter.get('/api/users', requireAuth, (req, res, next) => {
     if (!req.currentUser!.admin) {
-      throw new HttpError(403);
-    }
-    const data = req.body && typeof req.body === 'object' ? req.body : {};
-    const username = String(data.username ?? '').trim();
-    const name = String(data.name ?? '').trim();
-    const password = String(data.password ?? '');
-    const admin = data.admin ?? false;
-    if (
-      !USERNAME_PATTERN.test(username) ||
-      name.length < 1 ||
-      name.length > 80 ||
-      password.length < 12 ||
-      password.length > 200 ||
-      typeof admin !== 'boolean'
-    ) {
-      throw new HttpError(400);
-    }
-    if (store.findUserByUsername(username)) {
-      res.status(409).json({ error: '이미 사용 중인 아이디입니다.' });
+      next(new HttpError(403));
       return;
     }
-    await store.createUserAsync({ username, name, password, admin });
-    res.status(201).json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
+    res.json(store.listUsers());
+  });
+
+  authRouter.post('/api/users', requireAuth, async (req, res, next) => {
+    try {
+      if (!req.currentUser!.admin) {
+        throw new HttpError(403);
+      }
+      const data = req.body && typeof req.body === 'object' ? req.body : {};
+      const username = String(data.username ?? '').trim();
+      const name = String(data.name ?? '').trim();
+      const password = String(data.password ?? '');
+      const admin = data.admin ?? false;
+      if (
+        !USERNAME_PATTERN.test(username) ||
+        name.length < 1 ||
+        name.length > 80 ||
+        password.length < 12 ||
+        password.length > 200 ||
+        typeof admin !== 'boolean'
+      ) {
+        throw new HttpError(400);
+      }
+      if (store.findUserByUsername(username)) {
+        res.status(409).json({ error: '이미 사용 중인 아이디입니다.' });
+        return;
+      }
+      try {
+        await store.createUserAsync({ username, name, password, admin });
+      } catch (err) {
+        if (isUniqueConstraintError(err)) {
+          res.status(409).json({ error: '이미 사용 중인 아이디입니다.' });
+          return;
+        }
+        throw err;
+      }
+      res.status(201).json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return {
+    sessionMiddleware,
+    authContextMiddleware,
+    csrfMiddleware,
+    authRouter,
+  };
+}

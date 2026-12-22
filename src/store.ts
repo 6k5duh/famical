@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
 
 export type ShiftTeam = 'A' | 'B' | 'none';
@@ -86,6 +86,11 @@ export interface NativeCreationRecord {
   event_id: number | null;
 }
 
+export interface StoreOptions {
+  dataDir?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
 export const USERNAME_PATTERN = /^[a-zA-Z0-9_.-]{1,40}$/;
 const SESSION_CLEANUP_INTERVAL_SEC = 3600;
 const SALT_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -103,6 +108,14 @@ export function toUserProfile(u: UserRecord): UserProfile {
 
 export function sessionDigest(token: string): string {
   return crypto.createHash('sha256').update(token, 'ascii').digest('hex');
+}
+
+export function isUniqueConstraintError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { errcode?: number; code?: string; message?: string };
+  if (e.errcode === 2067 || e.errcode === 1555) return true;
+  const msg = String(e.message ?? '');
+  return msg.includes('UNIQUE constraint failed') || msg.includes('PRIMARY KEY constraint failed');
 }
 
 function randomSalt(length = 16): string {
@@ -213,8 +226,8 @@ export async function verifyPassword(password: string, storedHash: string): Prom
   return false;
 }
 
-function loadSessionKey(dataDir: string): string {
-  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+function loadSessionKey(dataDir: string, env: NodeJS.ProcessEnv): string {
+  if (env.SESSION_SECRET) return env.SESSION_SECRET;
   const keyPath = path.join(dataDir, 'secret.key');
   if (fs.existsSync(keyPath)) {
     const existing = fs.readFileSync(keyPath, 'ascii').trim();
@@ -222,7 +235,7 @@ function loadSessionKey(dataDir: string): string {
   }
   const generated = crypto.randomBytes(32).toString('hex');
   try {
-    fs.writeFileSync(keyPath, generated, { encoding: 'ascii', flag: 'wx' });
+    fs.writeFileSync(keyPath, generated, { encoding: 'ascii', flag: 'wx', mode: 0o600 });
     return generated;
   } catch {
     if (fs.existsSync(keyPath)) {
@@ -232,32 +245,125 @@ function loadSessionKey(dataDir: string): string {
   }
 }
 
-class SqliteStore {
+interface PreparedStatements {
+  getUserById: StatementSync;
+  findUserByUsername: StatementSync;
+  listUsers: StatementSync;
+  insertUser: StatementSync;
+  updateUserPreferences: StatementSync;
+  updateUserPassword: StatementSync;
+  updateUserPasswordByUsername: StatementSync;
+  getDeviceSession: StatementSync;
+  putDeviceSession: StatementSync;
+  deleteDeviceSession: StatementSync;
+  deleteUserSessions: StatementSync;
+  deleteUserSessionsByUsername: StatementSync;
+  pruneExpiredSessions: StatementSync;
+  deleteOldLoginAttempts: StatementSync;
+  listLoginAttemptsByIp: StatementSync;
+  insertLoginAttempt: StatementSync;
+  deleteLoginAttemptById: StatementSync;
+  anonymizePriorAccountAttempts: StatementSync;
+  nextEventId: StatementSync;
+  getEventById: StatementSync;
+  getVisibleEventWithAuthor: StatementSync;
+  listVisibleEvents: StatementSync;
+  listVisibleEventsForRange: StatementSync;
+  listOwnEvents: StatementSync;
+  updateEvent: StatementSync;
+  insertEvent: StatementSync;
+  deleteEvent: StatementSync;
+  getCalendarConnection: StatementSync;
+  upsertCalendarConnection: StatementSync;
+  deleteCalendarConnection: StatementSync;
+  listCalendarLinks: StatementSync;
+  getCalendarLink: StatementSync;
+  hasCalendarLinkForEvent: StatementSync;
+  hasDuplicateCalendarLink: StatementSync;
+  upsertCalendarLink: StatementSync;
+  clearCalendarLinkEvent: StatementSync;
+  getNativeReceipt: StatementSync;
+  insertNativeReceipt: StatementSync;
+  getNativeCreation: StatementSync;
+  insertNativeCreation: StatementSync;
+}
+
+export class SqliteStore {
   private readonly db: DatabaseSync;
+  private readonly stmts: PreparedStatements;
+  private readonly bootId: string;
   private nextSessionCleanupSec = 0;
   private _eventsVersion = 1;
+  private txDepth = 0;
 
   readonly dataDir: string;
   readonly dummyHash: string;
   readonly sessionSecret: string;
 
-  constructor() {
-    this.dataDir = path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data'));
+  constructor(options: StoreOptions = {}) {
+    const env = options.env ?? process.env;
+    this.dataDir = path.resolve(options.dataDir || env.DATA_DIR || path.join(process.cwd(), 'data'));
     fs.mkdirSync(this.dataDir, { recursive: true });
 
     const dbPath = path.join(this.dataDir, 'calendar.db');
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 20000;');
-    this.migrate();
+    try {
+      this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+    } catch {
+      // Fallback gracefully if filesystem does not support WAL shared memory.
+    }
 
+    this.migrate();
+    this.ensurePerformanceIndexes();
+    this.stmts = this.prepareStatements();
+
+    this.bootId = crypto.randomBytes(6).toString('hex');
     this.dummyHash = hashPasswordSync(crypto.randomBytes(16).toString('hex'));
-    this.sessionSecret = loadSessionKey(this.dataDir);
-    this.bootstrapAdmin();
+    this.sessionSecret = loadSessionKey(this.dataDir, env);
+    this.bootstrapAdmin(env);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  /** Execute `fn` atomically inside a SQLite write transaction (supports nesting via savepoints). */
+  transaction<T>(fn: () => T): T {
+    const depth = this.txDepth;
+    const savepoint = `sp_${depth}`;
+    if (depth === 0) {
+      this.db.exec('BEGIN IMMEDIATE');
+    } else {
+      this.db.exec(`SAVEPOINT ${savepoint}`);
+    }
+    this.txDepth++;
+    try {
+      const result = fn();
+      if (depth === 0) {
+        this.db.exec('COMMIT');
+      } else {
+        this.db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      }
+      return result;
+    } catch (err) {
+      try {
+        if (depth === 0) {
+          this.db.exec('ROLLBACK');
+        } else {
+          this.db.exec(`ROLLBACK TO SAVEPOINT ${savepoint}; RELEASE SAVEPOINT ${savepoint};`);
+        }
+      } catch {
+        // Preserve original error.
+      }
+      throw err;
+    } finally {
+      this.txDepth--;
+    }
   }
 
   private migrate(): void {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    this.transaction(() => {
       const versionRow = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
       const version = Number(versionRow?.user_version ?? 0);
       if (version < 0 || version > 1) {
@@ -267,11 +373,7 @@ class SqliteStore {
         this.adoptSchema();
         this.db.exec('PRAGMA user_version = 1');
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
   }
 
   private adoptSchema(): void {
@@ -393,30 +495,141 @@ class SqliteStore {
     `);
   }
 
-  private bootstrapAdmin(): void {
-    const hasUsers = this.db.prepare('SELECT 1 FROM users LIMIT 1').get();
-    if (hasUsers) return;
+  private ensurePerformanceIndexes(): void {
+    // Keep user_version at 1 for backwards schema compatibility while accelerating lookups.
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS events_owner_visibility ON events(owner, visibility);
+      CREATE INDEX IF NOT EXISTS events_visibility_days ON events(visibility, day, end_day);
+      CREATE INDEX IF NOT EXISTS calendar_links_event_id ON calendar_links(event_id);
+      CREATE INDEX IF NOT EXISTS device_sessions_user_id ON device_sessions(user_id);
+    `);
+  }
 
-    const envPassword = process.env.INITIAL_ADMIN_PASSWORD;
-    const isProduction = process.env.NODE_ENV === 'production';
-    if (isProduction && !envPassword) {
-      return;
-    }
+  private prepareStatements(): PreparedStatements {
+    return {
+      getUserById: this.db.prepare('SELECT * FROM users WHERE id=?'),
+      findUserByUsername: this.db.prepare('SELECT * FROM users WHERE username=?'),
+      listUsers: this.db.prepare('SELECT id, username, name, admin FROM users ORDER BY id'),
+      insertUser: this.db.prepare('INSERT INTO users(username,name,password,admin) VALUES(?,?,?,?)'),
+      updateUserPreferences: this.db.prepare('UPDATE users SET shift_team=?, shift_on=? WHERE id=?'),
+      updateUserPassword: this.db.prepare('UPDATE users SET password=? WHERE id=?'),
+      updateUserPasswordByUsername: this.db.prepare('UPDATE users SET password=? WHERE username=?'),
+      getDeviceSession: this.db.prepare('SELECT digest, user_id, expires_at FROM device_sessions WHERE digest=?'),
+      putDeviceSession: this.db.prepare(
+        'INSERT OR REPLACE INTO device_sessions(digest, user_id, expires_at) VALUES(?,?,?)',
+      ),
+      deleteDeviceSession: this.db.prepare('DELETE FROM device_sessions WHERE digest=?'),
+      deleteUserSessions: this.db.prepare('DELETE FROM device_sessions WHERE user_id=?'),
+      deleteUserSessionsByUsername: this.db.prepare(
+        'DELETE FROM device_sessions WHERE user_id=(SELECT id FROM users WHERE username=?)',
+      ),
+      pruneExpiredSessions: this.db.prepare(
+        'DELETE FROM device_sessions WHERE rowid IN (SELECT rowid FROM device_sessions WHERE expires_at<=? ORDER BY expires_at LIMIT 256)',
+      ),
+      deleteOldLoginAttempts: this.db.prepare('DELETE FROM login_attempts WHERE started <= ?'),
+      listLoginAttemptsByIp: this.db.prepare('SELECT username, started FROM login_attempts WHERE ip=? ORDER BY started'),
+      insertLoginAttempt: this.db.prepare('INSERT INTO login_attempts(ip,username,started) VALUES(?,?,?)'),
+      deleteLoginAttemptById: this.db.prepare('DELETE FROM login_attempts WHERE id=?'),
+      anonymizePriorAccountAttempts: this.db.prepare(
+        'UPDATE login_attempts SET username=NULL WHERE ip=? AND username=? AND id<?',
+      ),
+      nextEventId: this.db.prepare('INSERT INTO event_ids DEFAULT VALUES'),
+      getEventById: this.db.prepare('SELECT * FROM events WHERE id=?'),
+      getVisibleEventWithAuthor: this.db.prepare(
+        "SELECT e.*, u.name AS author FROM events e JOIN users u ON e.owner=u.id WHERE e.id=? AND (e.visibility='shared' OR e.owner=?)",
+      ),
+      listVisibleEvents: this.db.prepare(
+        "SELECT e.*, u.name AS author FROM events e JOIN users u ON e.owner=u.id WHERE e.visibility='shared' OR e.owner=? ORDER BY e.id",
+      ),
+      listVisibleEventsForRange: this.db.prepare(
+        `SELECT e.*, u.name AS author
+         FROM events e JOIN users u ON e.owner=u.id
+         WHERE (e.visibility='shared' OR e.owner=?)
+           AND (e.annual=1 OR e.calendar_type='lunar' OR (e.day<=? AND COALESCE(NULLIF(e.end_day, ''), e.day)>=?))
+         ORDER BY e.id`,
+      ),
+      listOwnEvents: this.db.prepare('SELECT * FROM events WHERE owner=? ORDER BY id'),
+      updateEvent: this.db.prepare(
+        'UPDATE events SET title=?,day=?,clock=?,note=?,calendar_type=?,annual=?,leap=?,end_day=?,visibility=?,color=?,category=? WHERE id=?',
+      ),
+      insertEvent: this.db.prepare(
+        'INSERT INTO events(id,title,day,clock,note,calendar_type,annual,leap,end_day,visibility,color,category,owner,sync_readonly) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      ),
+      deleteEvent: this.db.prepare('DELETE FROM events WHERE id=?'),
+      getCalendarConnection: this.db.prepare('SELECT * FROM calendar_connections WHERE owner=?'),
+      upsertCalendarConnection: this.db.prepare(
+        'INSERT INTO calendar_connections(owner,connection,label,visibility) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET label=excluded.label, visibility=excluded.visibility',
+      ),
+      deleteCalendarConnection: this.db.prepare('DELETE FROM calendar_connections WHERE owner=?'),
+      listCalendarLinks: this.db.prepare('SELECT * FROM calendar_links WHERE owner=? AND connection=?'),
+      getCalendarLink: this.db.prepare(
+        'SELECT * FROM calendar_links WHERE owner=? AND connection=? AND external_key=?',
+      ),
+      hasCalendarLinkForEvent: this.db.prepare('SELECT 1 FROM calendar_links WHERE event_id=? LIMIT 1'),
+      hasDuplicateCalendarLink: this.db.prepare(
+        'SELECT 1 FROM calendar_links WHERE owner=? AND connection=? AND event_id=? AND projection_day=? LIMIT 1',
+      ),
+      upsertCalendarLink: this.db.prepare(
+        `INSERT INTO calendar_links(owner,connection,external_key,event_id,mode,projection_day,native_hash,server_revision)
+         VALUES(?,?,?,?,?,?,?,?)
+         ON CONFLICT(owner,connection,external_key) DO UPDATE SET
+           event_id=excluded.event_id,
+           native_hash=excluded.native_hash,
+           server_revision=excluded.server_revision`,
+      ),
+      clearCalendarLinkEvent: this.db.prepare(
+        'UPDATE calendar_links SET event_id=NULL WHERE owner=? AND connection=? AND external_key=?',
+      ),
+      getNativeReceipt: this.db.prepare('SELECT * FROM native_receipts WHERE owner=? AND operation=?'),
+      insertNativeReceipt: this.db.prepare(
+        'INSERT INTO native_receipts(owner,operation,digest,event_id) VALUES(?,?,?,?)',
+      ),
+      getNativeCreation: this.db.prepare('SELECT * FROM native_creations WHERE owner=? AND creation_key=?'),
+      insertNativeCreation: this.db.prepare(
+        'INSERT INTO native_creations(owner,creation_key,event_id) VALUES(?,?,?)',
+      ),
+    };
+  }
 
-    const username = (process.env.INITIAL_ADMIN_USERNAME || 'admin').trim();
-    const name = (process.env.INITIAL_ADMIN_NAME || '관리자').trim();
-    const password = envPassword || 'admin12345678';
-    const validUsername = USERNAME_PATTERN.test(username) ? username : 'admin';
-    const validName = name.length >= 1 && name.length <= 80 ? name : '관리자';
-    const validPassword = password.length >= 12 && password.length <= 200 ? password : 'admin12345678';
+  private bootstrapAdmin(env: NodeJS.ProcessEnv): void {
+    this.transaction(() => {
+      const hasUsers = this.db.prepare('SELECT 1 FROM users LIMIT 1').get();
+      if (hasUsers) return;
 
-    this.db
-      .prepare('INSERT INTO users(username,name,password,admin) VALUES(?,?,?,1)')
-      .run(validUsername, validName, hashPasswordSync(validPassword));
+      const envPassword = env.INITIAL_ADMIN_PASSWORD;
+      if (envPassword === undefined) {
+        return;
+      }
+      if (envPassword === '') {
+        throw new Error(
+          'Set INITIAL_ADMIN_PASSWORD in initial-admin.env before the first start (12-200 characters).',
+        );
+      }
+
+      const username = (env.INITIAL_ADMIN_USERNAME ?? 'admin').trim();
+      const name = (env.INITIAL_ADMIN_NAME ?? '관리자').trim();
+      if (
+        !USERNAME_PATTERN.test(username) ||
+        envPassword.length < 12 ||
+        envPassword.length > 200 ||
+        name.length < 1 ||
+        name.length > 80
+      ) {
+        throw new Error(
+          'Initial admin: username must be 1-40 ASCII letters/numbers/_.-, password 12-200 characters, name 1-80 characters.',
+        );
+      }
+
+      this.stmts.insertUser.run(username, name, hashPasswordSync(envPassword), 1);
+    });
   }
 
   get eventsVersion(): number {
     return this._eventsVersion;
+  }
+
+  eventsTag(): string {
+    return `${this.bootId}-${this._eventsVersion}`;
   }
 
   bumpEventsVersion(): void {
@@ -456,21 +669,17 @@ class SqliteStore {
   }
 
   getUserById(id: number): UserRecord | undefined {
-    const row = this.db.prepare('SELECT * FROM users WHERE id=?').get(id) as Record<string, unknown> | undefined;
+    const row = this.stmts.getUserById.get(id) as Record<string, unknown> | undefined;
     return this.mapUser(row);
   }
 
   findUserByUsername(username: string): UserRecord | undefined {
-    const row = this.db
-      .prepare('SELECT * FROM users WHERE username=?')
-      .get(username) as Record<string, unknown> | undefined;
+    const row = this.stmts.findUserByUsername.get(username) as Record<string, unknown> | undefined;
     return this.mapUser(row);
   }
 
   listUsers(): { id: number; username: string; name: string; admin: 0 | 1 }[] {
-    const rows = this.db
-      .prepare('SELECT id, username, name, admin FROM users ORDER BY id')
-      .all() as Record<string, unknown>[];
+    const rows = this.stmts.listUsers.all() as Record<string, unknown>[];
     return rows.map((r) => ({
       id: Number(r.id),
       username: String(r.username),
@@ -486,27 +695,30 @@ class SqliteStore {
     admin: boolean;
   }): Promise<UserRecord> {
     const passwordHash = await hashPassword(input.password);
-    const res = this.db
-      .prepare('INSERT INTO users(username,name,password,admin) VALUES(?,?,?,?)')
-      .run(input.username, input.name, passwordHash, input.admin ? 1 : 0);
+    const res = this.stmts.insertUser.run(input.username, input.name, passwordHash, input.admin ? 1 : 0);
     return this.getUserById(Number(res.lastInsertRowid))!;
   }
 
   updateUserPreferences(uid: number, team: ShiftTeam, enabled: boolean): UserRecord | undefined {
-    this.db
-      .prepare('UPDATE users SET shift_team=?, shift_on=? WHERE id=?')
-      .run(team, enabled ? 1 : 0, uid);
+    this.stmts.updateUserPreferences.run(team, enabled ? 1 : 0, uid);
     return this.getUserById(uid);
   }
 
   updateUserPassword(uid: number, passwordHash: string): void {
-    this.db.prepare('UPDATE users SET password=? WHERE id=?').run(passwordHash, uid);
+    this.stmts.updateUserPassword.run(passwordHash, uid);
+  }
+
+  resetUserPasswordByUsername(username: string, passwordHash: string): boolean {
+    return this.transaction(() => {
+      const result = this.stmts.updateUserPasswordByUsername.run(passwordHash, username);
+      if (Number(result.changes) === 0) return false;
+      this.stmts.deleteUserSessionsByUsername.run(username);
+      return true;
+    });
   }
 
   getDeviceSession(digest: string): DeviceSessionRecord | undefined {
-    const row = this.db
-      .prepare('SELECT digest, user_id, expires_at FROM device_sessions WHERE digest=?')
-      .get(digest) as Record<string, unknown> | undefined;
+    const row = this.stmts.getDeviceSession.get(digest) as Record<string, unknown> | undefined;
     if (!row) return undefined;
     return {
       digest: String(row.digest),
@@ -516,28 +728,22 @@ class SqliteStore {
   }
 
   putDeviceSession(digest: string, userId: number, expiresAt: number): void {
-    this.db
-      .prepare('INSERT OR REPLACE INTO device_sessions(digest, user_id, expires_at) VALUES(?,?,?)')
-      .run(digest, userId, expiresAt);
+    this.stmts.putDeviceSession.run(digest, userId, expiresAt);
   }
 
   deleteDeviceSession(digest: string): void {
-    this.db.prepare('DELETE FROM device_sessions WHERE digest=?').run(digest);
+    this.stmts.deleteDeviceSession.run(digest);
   }
 
   deleteUserSessions(userId: number): void {
-    this.db.prepare('DELETE FROM device_sessions WHERE user_id=?').run(userId);
+    this.stmts.deleteUserSessions.run(userId);
   }
 
   maybePruneExpiredSessions(nowSec: number): void {
     if (nowSec < this.nextSessionCleanupSec) return;
     this.nextSessionCleanupSec = nowSec + SESSION_CLEANUP_INTERVAL_SEC;
     try {
-      this.db
-        .prepare(
-          'DELETE FROM device_sessions WHERE rowid IN (SELECT rowid FROM device_sessions WHERE expires_at<=? ORDER BY expires_at LIMIT 256)',
-        )
-        .run(nowSec);
+      this.stmts.pruneExpiredSessions.run(nowSec);
     } catch {
       // Expiry is also enforced on every lookup.
     }
@@ -550,124 +756,110 @@ class SqliteStore {
     ipLimit: number,
     accountIpLimit: number,
   ): { ok: true; id: number } | { ok: false; retryAfter: number } {
-    const now = Date.now() / 1000;
-    this.db.prepare('DELETE FROM login_attempts WHERE started <= ?').run(now - windowSec);
-    const attempts = this.db
-      .prepare('SELECT username, started FROM login_attempts WHERE ip=? ORDER BY started')
-      .all(ip) as { username: string | null; started: number }[];
-    const accountAttempts = attempts.filter((a) => a.username === username);
+    return this.transaction(() => {
+      const now = Date.now() / 1000;
+      this.stmts.deleteOldLoginAttempts.run(now - windowSec);
+      const attempts = this.stmts.listLoginAttemptsByIp.all(ip) as {
+        username: string | null;
+        started: number;
+      }[];
+      const accountAttempts = attempts.filter((a) => a.username === username);
 
-    const fullWindows: number[] = [];
-    if (attempts.length >= ipLimit) fullWindows.push(attempts[0].started);
-    if (accountAttempts.length >= accountIpLimit) fullWindows.push(accountAttempts[0].started);
-    if (fullWindows.length > 0) {
-      const retryAfter = Math.max(1, Math.ceil(Math.max(...fullWindows) + windowSec - now));
-      return { ok: false, retryAfter };
-    }
-    const res = this.db
-      .prepare('INSERT INTO login_attempts(ip,username,started) VALUES(?,?,?)')
-      .run(ip, username, now);
-    return { ok: true, id: Number(res.lastInsertRowid) };
+      const fullWindows: number[] = [];
+      if (attempts.length >= ipLimit) fullWindows.push(attempts[0].started);
+      if (accountAttempts.length >= accountIpLimit) fullWindows.push(accountAttempts[0].started);
+      if (fullWindows.length > 0) {
+        const retryAfter = Math.max(1, Math.ceil(Math.max(...fullWindows) + windowSec - now));
+        return { ok: false as const, retryAfter };
+      }
+      const res = this.stmts.insertLoginAttempt.run(ip, username, now);
+      return { ok: true as const, id: Number(res.lastInsertRowid) };
+    });
   }
 
   clearLoginAttemptOnSuccess(ip: string, username: string, attemptId: number): void {
-    this.db.prepare('DELETE FROM login_attempts WHERE id=?').run(attemptId);
-    this.db
-      .prepare('UPDATE login_attempts SET username=NULL WHERE ip=? AND username=? AND id<?')
-      .run(ip, username, attemptId);
+    this.transaction(() => {
+      this.stmts.deleteLoginAttemptById.run(attemptId);
+      this.stmts.anonymizePriorAccountAttempts.run(ip, username, attemptId);
+    });
   }
 
   nextEventId(): number {
-    const res = this.db.prepare('INSERT INTO event_ids DEFAULT VALUES').run();
+    const res = this.stmts.nextEventId.run();
     return Number(res.lastInsertRowid);
   }
 
   getEventById(id: number): EventRecord | undefined {
-    const row = this.db.prepare('SELECT * FROM events WHERE id=?').get(id) as Record<string, unknown> | undefined;
+    const row = this.stmts.getEventById.get(id) as Record<string, unknown> | undefined;
     return row ? this.mapEvent(row) : undefined;
   }
 
   getVisibleEventWithAuthor(id: number, uid: number): EventWithAuthor | undefined {
-    const row = this.db
-      .prepare(
-        "SELECT e.*, u.name AS author FROM events e JOIN users u ON e.owner=u.id WHERE e.id=? AND (e.visibility='shared' OR e.owner=?)",
-      )
-      .get(id, uid) as Record<string, unknown> | undefined;
+    const row = this.stmts.getVisibleEventWithAuthor.get(id, uid) as Record<string, unknown> | undefined;
     if (!row) return undefined;
     return { ...this.mapEvent(row), author: String(row.author ?? '') };
   }
 
   listVisibleEvents(uid: number): EventWithAuthor[] {
-    const rows = this.db
-      .prepare(
-        "SELECT e.*, u.name AS author FROM events e JOIN users u ON e.owner=u.id WHERE e.visibility='shared' OR e.owner=? ORDER BY e.id",
-      )
-      .all(uid) as Record<string, unknown>[];
+    const rows = this.stmts.listVisibleEvents.all(uid) as Record<string, unknown>[];
+    return rows.map((r) => ({ ...this.mapEvent(r), author: String(r.author ?? '') }));
+  }
+
+  listVisibleEventsForRange(uid: number, firstDay: string, lastDay: string): EventWithAuthor[] {
+    const rows = this.stmts.listVisibleEventsForRange.all(uid, lastDay, firstDay) as Record<string, unknown>[];
     return rows.map((r) => ({ ...this.mapEvent(r), author: String(r.author ?? '') }));
   }
 
   listOwnEvents(uid: number): EventRecord[] {
-    const rows = this.db
-      .prepare('SELECT * FROM events WHERE owner=? ORDER BY id')
-      .all(uid) as Record<string, unknown>[];
+    const rows = this.stmts.listOwnEvents.all(uid) as Record<string, unknown>[];
     return rows.map((r) => this.mapEvent(r));
   }
 
   saveEvent(record: EventRecord, isUpdate = false): void {
     if (isUpdate) {
-      this.db
-        .prepare(
-          'UPDATE events SET title=?,day=?,clock=?,note=?,calendar_type=?,annual=?,leap=?,end_day=?,visibility=?,color=?,category=? WHERE id=?',
-        )
-        .run(
-          record.title,
-          record.day,
-          record.clock,
-          record.note,
-          record.calendar_type,
-          record.annual,
-          record.leap,
-          record.end_day,
-          record.visibility,
-          record.color,
-          record.category,
-          record.id,
-        );
+      this.stmts.updateEvent.run(
+        record.title,
+        record.day,
+        record.clock,
+        record.note,
+        record.calendar_type,
+        record.annual,
+        record.leap,
+        record.end_day,
+        record.visibility,
+        record.color,
+        record.category,
+        record.id,
+      );
     } else {
-      this.db
-        .prepare(
-          'INSERT INTO events(id,title,day,clock,note,calendar_type,annual,leap,end_day,visibility,color,category,owner,sync_readonly) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        )
-        .run(
-          record.id,
-          record.title,
-          record.day,
-          record.clock,
-          record.note,
-          record.calendar_type,
-          record.annual,
-          record.leap,
-          record.end_day,
-          record.visibility,
-          record.color,
-          record.category,
-          record.owner,
-          record.sync_readonly,
-        );
+      this.stmts.insertEvent.run(
+        record.id,
+        record.title,
+        record.day,
+        record.clock,
+        record.note,
+        record.calendar_type,
+        record.annual,
+        record.leap,
+        record.end_day,
+        record.visibility,
+        record.color,
+        record.category,
+        record.owner,
+        record.sync_readonly,
+      );
     }
     this.bumpEventsVersion();
   }
 
   deleteEvent(eventId: number): void {
-    this.db.prepare('DELETE FROM events WHERE id=?').run(eventId);
+    this.stmts.deleteEvent.run(eventId);
     this.bumpEventsVersion();
   }
 
   // Calendar sync helpers
   getCalendarConnection(owner: number): CalendarConnectionRecord | undefined {
-    const row = this.db
-      .prepare('SELECT * FROM calendar_connections WHERE owner=?')
-      .get(owner) as Record<string, unknown> | undefined;
+    const row = this.stmts.getCalendarConnection.get(owner) as Record<string, unknown> | undefined;
     if (!row) return undefined;
     return {
       owner: Number(row.owner),
@@ -678,15 +870,11 @@ class SqliteStore {
   }
 
   upsertCalendarConnection(record: CalendarConnectionRecord): void {
-    this.db
-      .prepare(
-        'INSERT INTO calendar_connections(owner,connection,label,visibility) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET label=excluded.label, visibility=excluded.visibility',
-      )
-      .run(record.owner, record.connection, record.label, record.visibility);
+    this.stmts.upsertCalendarConnection.run(record.owner, record.connection, record.label, record.visibility);
   }
 
   deleteCalendarConnection(owner: number): void {
-    this.db.prepare('DELETE FROM calendar_connections WHERE owner=?').run(owner);
+    this.stmts.deleteCalendarConnection.run(owner);
   }
 
   private mapLink(row: Record<string, unknown>): CalendarLinkRecord {
@@ -703,66 +891,45 @@ class SqliteStore {
   }
 
   listCalendarLinks(owner: number, connection: string): CalendarLinkRecord[] {
-    const rows = this.db
-      .prepare('SELECT * FROM calendar_links WHERE owner=? AND connection=?')
-      .all(owner, connection) as Record<string, unknown>[];
+    const rows = this.stmts.listCalendarLinks.all(owner, connection) as Record<string, unknown>[];
     return rows.map((r) => this.mapLink(r));
   }
 
   getCalendarLink(owner: number, connection: string, externalKey: string): CalendarLinkRecord | undefined {
-    const row = this.db
-      .prepare('SELECT * FROM calendar_links WHERE owner=? AND connection=? AND external_key=?')
-      .get(owner, connection, externalKey) as Record<string, unknown> | undefined;
+    const row = this.stmts.getCalendarLink.get(owner, connection, externalKey) as
+      | Record<string, unknown>
+      | undefined;
     return row ? this.mapLink(row) : undefined;
   }
 
   hasCalendarLinkForEvent(eventId: number): boolean {
-    return Boolean(this.db.prepare('SELECT 1 FROM calendar_links WHERE event_id=? LIMIT 1').get(eventId));
+    return Boolean(this.stmts.hasCalendarLinkForEvent.get(eventId));
   }
 
   hasDuplicateCalendarLink(owner: number, connection: string, eventId: number, projectionDay: string): boolean {
-    return Boolean(
-      this.db
-        .prepare(
-          'SELECT 1 FROM calendar_links WHERE owner=? AND connection=? AND event_id=? AND projection_day=? LIMIT 1',
-        )
-        .get(owner, connection, eventId, projectionDay),
-    );
+    return Boolean(this.stmts.hasDuplicateCalendarLink.get(owner, connection, eventId, projectionDay));
   }
 
   upsertCalendarLink(record: CalendarLinkRecord): void {
-    this.db
-      .prepare(
-        `INSERT INTO calendar_links(owner,connection,external_key,event_id,mode,projection_day,native_hash,server_revision)
-         VALUES(?,?,?,?,?,?,?,?)
-         ON CONFLICT(owner,connection,external_key) DO UPDATE SET
-           event_id=excluded.event_id,
-           native_hash=excluded.native_hash,
-           server_revision=excluded.server_revision`,
-      )
-      .run(
-        record.owner,
-        record.connection,
-        record.external_key,
-        record.event_id,
-        record.mode,
-        record.projection_day,
-        record.native_hash,
-        record.server_revision,
-      );
+    this.stmts.upsertCalendarLink.run(
+      record.owner,
+      record.connection,
+      record.external_key,
+      record.event_id,
+      record.mode,
+      record.projection_day,
+      record.native_hash,
+      record.server_revision,
+    );
   }
 
   clearCalendarLinkEvent(owner: number, connection: string, externalKey: string): void {
-    this.db
-      .prepare('UPDATE calendar_links SET event_id=NULL WHERE owner=? AND connection=? AND external_key=?')
-      .run(owner, connection, externalKey);
+    this.stmts.clearCalendarLinkEvent.run(owner, connection, externalKey);
   }
 
   // Native sync helpers
   getNativeReceipt(owner: number, operation: string): NativeReceiptRecord | undefined {
-    const row = this.db
-      .prepare('SELECT * FROM native_receipts WHERE owner=? AND operation=?')
-      .get(owner, operation) as Record<string, unknown> | undefined;
+    const row = this.stmts.getNativeReceipt.get(owner, operation) as Record<string, unknown> | undefined;
     if (!row) return undefined;
     return {
       owner: Number(row.owner),
@@ -773,15 +940,11 @@ class SqliteStore {
   }
 
   insertNativeReceipt(record: NativeReceiptRecord): void {
-    this.db
-      .prepare('INSERT INTO native_receipts(owner,operation,digest,event_id) VALUES(?,?,?,?)')
-      .run(record.owner, record.operation, record.digest, record.event_id);
+    this.stmts.insertNativeReceipt.run(record.owner, record.operation, record.digest, record.event_id);
   }
 
   getNativeCreation(owner: number, creationKey: string): NativeCreationRecord | undefined {
-    const row = this.db
-      .prepare('SELECT * FROM native_creations WHERE owner=? AND creation_key=?')
-      .get(owner, creationKey) as Record<string, unknown> | undefined;
+    const row = this.stmts.getNativeCreation.get(owner, creationKey) as Record<string, unknown> | undefined;
     if (!row) return undefined;
     return {
       owner: Number(row.owner),
@@ -791,10 +954,6 @@ class SqliteStore {
   }
 
   insertNativeCreation(record: NativeCreationRecord): void {
-    this.db
-      .prepare('INSERT INTO native_creations(owner,creation_key,event_id) VALUES(?,?,?)')
-      .run(record.owner, record.creation_key, record.event_id);
+    this.stmts.insertNativeCreation.run(record.owner, record.creation_key, record.event_id);
   }
 }
-
-export const store = new SqliteStore();
