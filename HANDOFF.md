@@ -6,8 +6,8 @@
 
 | 대상 | 배포 상태 | 다운로드 및 설치 |
 | --- | --- | --- |
-| Windows x64 | 프로젝트 버전 2.2.1. 최신 ZIP에는 월간 달력 공휴일 이름을 9pt로 키운 수정이 들어 있습니다. | [9pt 적용 ZIP 직접 다운로드](https://github.com/6k5duh/famical/releases/download/apps-2026-12-08/famical-windows-x64-9pt.zip) · [실행 안내](windows/README.md) |
-| Android | 2.7.1 (versionCode 26). 화면 모드는 기본으로 휴대전화 설정을 따르며 앱에서 일반·다크 모드를 선택할 수 있습니다. | [최신 APK 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-android-latest.apk) · [설치 안내](android/README.md) |
+| Windows x64 | 프로젝트 버전 2.2.2. 공휴일 9pt 표시 및 시간 지정 일정 30분 전 트레이 알림을 지원합니다. | [최신 Windows ZIP 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-windows-x64-latest.zip) · [실행 안내](windows/README.md) |
+| Android | 2.7.2 (versionCode 27). 위젯 `'정성대'` 휴가일 개인+가족 자동 전환과 시간 지정 일정 30분 전 알림을 지원합니다. | [최신 APK 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-android-latest.apk) · [설치 안내](android/README.md) |
 | Synology NAS 웹앱 | 배포 버전은 [VERSION](VERSION)에서 확인합니다. DSM 역프록시의 접속 IP로 로그인 실패를 제한합니다. Container Manager의 Compose 서비스 이름은 `calendar`입니다. | [처음 설치 및 기존 프로젝트 업데이트](setupmanual.md) |
 
 Windows의 기존 `famical-windows-2.2.1-x64.zip`과 9pt 수정본은 파일명이 다릅니다. 업데이트할 때는 트레이에서 앱을 **종료**하고 위 9pt ZIP을 풀어 `Famical.exe`를 실행합니다. 이 수정은 Windows 화면에만 적용되므로 NAS 재빌드는 필요 없습니다.

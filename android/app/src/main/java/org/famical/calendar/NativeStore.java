@@ -139,6 +139,7 @@ class NativeStore extends SQLiteOpenHelper {
     state.put("pending", pending);
     persist();
     NativeSyncJob.schedule(context, true);
+    EventReminders.reschedule(context);
     notifyChanged();
   }
 
@@ -448,15 +449,22 @@ class NativeStore extends SQLiteOpenHelper {
     state.put("pending", pending);
     persist();
     NativeSyncJob.schedule(context, true);
+    EventReminders.reschedule(context);
     notifyChanged();
   }
 
   WidgetEvents.Snapshot widgetSnapshot(java.time.LocalDate today) throws JSONException {
     java.time.YearMonth month = java.time.YearMonth.from(today);
+    java.time.LocalDate windowStart =
+        today.getDayOfMonth() == 1 ? today.minusDays(1) : month.atDay(1);
     JSONArray projected = new JSONArray();
-    for (JSONObject event : items().values())
+    for (JSONObject event : items().values()) {
+      boolean isLeave =
+          WidgetEvents.isPersonalLeaveEvent(
+              event.optString("category", "family"), event.optString("title", ""));
       for (java.time.LocalDate[] span : NativeCalendar.get(context).spans(event, today.getYear())) {
-        java.time.LocalDate start = span[0].isBefore(month.atDay(1)) ? month.atDay(1) : span[0],
+        java.time.LocalDate minBound = isLeave ? windowStart : month.atDay(1);
+        java.time.LocalDate start = span[0].isBefore(minBound) ? minBound : span[0],
             end = span[1].isAfter(month.atEndOfMonth()) ? month.atEndOfMonth() : span[1];
         for (java.time.LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
           if (event.optString("category").equals("work")
@@ -467,6 +475,7 @@ class NativeStore extends SQLiteOpenHelper {
           projected.put(copy);
         }
       }
+    }
     return WidgetEvents.parse(
         projected.toString(),
         today,
@@ -487,12 +496,14 @@ class NativeStore extends SQLiteOpenHelper {
           .putString("widget_lines", snapshot.todayLines)
           .putString("widget_lines_work", snapshot.workLines)
           .putString("widget_lines_off", snapshot.offLines)
+          .putString("widget_leave_days", snapshot.personalLeaveDays)
           .putString("widget_day", today.toString())
           .putString("widget_month_events", snapshot.monthEvents)
           .putString("widget_month", month.toString())
           .putString("widget_time", "기기 저장 일정")
           .apply();
       CalendarWidget.renderCached(context);
+      EventReminders.reschedule(context);
     } catch (Exception ignored) {
       /* Existing widget cache remains readable. */
     }
@@ -519,12 +530,15 @@ class NativeStore extends SQLiteOpenHelper {
             persist();
           }
           SessionCookies.clear(context, server);
+          EventReminders.cancel(context);
+          EventReminders.clearDelivered(context);
           prefs
               .edit()
               .putBoolean("sync_enabled", false)
               .remove("widget_lines")
               .remove("widget_lines_work")
               .remove("widget_lines_off")
+              .remove("widget_leave_days")
               .remove("widget_month_events")
               .remove("widget_day")
               .remove("widget_month")

@@ -62,8 +62,11 @@ namespace Famical.Windows
         private readonly Forms.ContextMenuStrip trayMenu;
         private readonly System.Drawing.Icon trayIcon;
         private bool closed, exiting;
+        private bool remindersEnabled = true;
         private readonly NativeStore store;
+        private readonly EventReminders reminders;
         private readonly DispatcherTimer syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        private readonly DispatcherTimer reminderTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         private WindowState lastVisibleState = WindowState.Normal;
         private readonly DispatcherTimer settingsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
 
@@ -83,6 +86,7 @@ namespace Famical.Windows
             Height = Math.Min(780, SystemParameters.WorkArea.Height);
             server = RestoreSettings();
             store = new NativeStore(server, dataDir);
+            reminders = new EventReminders(dataDir);
 
             WindowChrome.SetWindowChrome(this, new WindowChrome
             {
@@ -148,6 +152,18 @@ namespace Famical.Windows
             Content = surface;
             trayMenu = new Forms.ContextMenuStrip();
             trayMenu.Items.Add("달력 열기", null, (_, __) => OpenCalendar());
+            var reminderItem = new Forms.ToolStripMenuItem("일정 30분 전 알림")
+            {
+                Checked = remindersEnabled,
+                CheckOnClick = true
+            };
+            reminderItem.CheckedChanged += (_, __) =>
+            {
+                remindersEnabled = reminderItem.Checked;
+                SaveSettings();
+                if (remindersEnabled) CheckReminders();
+            };
+            trayMenu.Items.Add(reminderItem);
             trayMenu.Items.Add("종료", null, (_, __) => { AllowExit(); Application.Current.Shutdown(); });
             trayIcon = System.Drawing.Icon.ExtractAssociatedIcon(typeof(Program).Assembly.Location);
             tray = new Forms.NotifyIcon
@@ -158,9 +174,14 @@ namespace Famical.Windows
                 Visible = true
             };
             tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenCalendar(); };
+            tray.BalloonTipClicked += (_, __) => OpenCalendar();
+            store.Changed += () => Dispatcher.BeginInvoke(new Action(CheckReminders));
             syncTimer.Tick += (_, __) => Navigate();
             syncTimer.Start();
+            reminderTimer.Tick += (_, __) => CheckReminders();
+            reminderTimer.Start();
             Navigate();
+            CheckReminders();
             settingsTimer.Tick += (_, __) => { settingsTimer.Stop(); SaveSettings(); };
             LocationChanged += (_, __) => QueueSaveSettings();
             SizeChanged += (_, __) => QueueSaveSettings();
@@ -183,6 +204,7 @@ namespace Famical.Windows
                 trayIcon.Dispose();
                 settingsTimer.Stop();
                 syncTimer.Stop();
+                reminderTimer.Stop();
                 store.Dispose();
             };
         }
@@ -268,6 +290,40 @@ namespace Famical.Windows
 
         private async void Navigate() => await store.Sync();
 
+        private void CheckReminders()
+        {
+            if (!remindersEnabled || closed || exiting)
+                return;
+            try
+            {
+                var view = store.View();
+                if (view.user == null)
+                    return;
+                var due = reminders.CollectDue(store.Items(view).Values, DateTime.Now);
+                if (due.Count == 0)
+                    return;
+                if (due.Count == 1)
+                {
+                    var item = due[0];
+                    tray.ShowBalloonTip(8000, $"{item.Clock} 일정 (30분 전)", $"{item.CategoryPrefix}{item.Title}", Forms.ToolTipIcon.Info);
+                }
+                else
+                {
+                    var lines = new System.Text.StringBuilder();
+                    foreach (var item in due)
+                    {
+                        if (lines.Length > 0) lines.Append('\n');
+                        lines.Append(item.Clock).Append(' ').Append(item.CategoryPrefix).Append(item.Title);
+                    }
+                    string text = lines.Length > 250 ? lines.ToString(0, 247) + "..." : lines.ToString();
+                    tray.ShowBalloonTip(8000, $"30분 후 일정 {due.Count}건", text, Forms.ToolTipIcon.Info);
+                }
+            }
+            catch
+            {
+            }
+        }
+
         private Uri RestoreSettings()
         {
             try
@@ -276,6 +332,7 @@ namespace Famical.Windows
                 Width = Clamp((double?)settings.Attribute("width") ?? Width, MinWidth, SystemParameters.VirtualScreenWidth);
                 Height = Clamp((double?)settings.Attribute("height") ?? Height, MinHeight, SystemParameters.VirtualScreenHeight);
                 Opacity = Clamp((double?)settings.Attribute("opacity") ?? 1, 0.4, 1);
+                remindersEnabled = (bool?)settings.Attribute("reminders") ?? true;
                 double left = (double?)settings.Attribute("left") ?? double.NaN;
                 double top = (double?)settings.Attribute("top") ?? double.NaN;
                 if (!double.IsNaN(left) && !double.IsInfinity(left) &&
@@ -317,7 +374,8 @@ namespace Famical.Windows
                     new XAttribute("width", bounds.Width), new XAttribute("height", bounds.Height),
                     new XAttribute("left", bounds.Left), new XAttribute("top", bounds.Top),
                     new XAttribute("state", lastVisibleState.ToString()),
-                    new XAttribute("opacity", Opacity)).Save(Path.Combine(dataDir, "window.xml"));
+                    new XAttribute("opacity", Opacity),
+                    new XAttribute("reminders", remindersEnabled)).Save(Path.Combine(dataDir, "window.xml"));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

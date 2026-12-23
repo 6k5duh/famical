@@ -258,6 +258,7 @@ public class MainActivity extends Activity {
     render();
     CalendarSync.schedule(this);
     NativeSyncJob.schedule(this, false);
+    EventReminders.reschedule(this);
   }
 
   private void registerBackExitHandler() {
@@ -1056,7 +1057,7 @@ public class MainActivity extends Activity {
         });
     panel.addView(privateEvents);
     CheckBox autoSwitch = new CheckBox(this);
-    autoSwitch.setText("위젯 근무시간 자동 전환 (근무 중 회사+가족, 퇴근 후 개인+가족)");
+    autoSwitch.setText("위젯 근무시간 자동 전환 (근무 중 회사+가족, 퇴근·휴가 시 개인+가족)");
     autoSwitch.setChecked(preferences.getBoolean("widget_auto_switch", false));
     autoSwitch.setOnCheckedChangeListener(
         (b, on) -> {
@@ -1064,6 +1065,17 @@ public class MainActivity extends Activity {
           cacheWidget();
         });
     panel.addView(autoSwitch);
+    CheckBox eventReminders = new CheckBox(this);
+    eventReminders.setText("시간 지정 일정 30분 전 알림");
+    eventReminders.setChecked(EventReminders.isEnabled(this));
+    eventReminders.setOnCheckedChangeListener(
+        (b, on) -> {
+          EventReminders.setEnabled(this, on);
+          if (on && !EventReminders.hasNotificationPermission(this)) {
+            requestNotificationPermission(true);
+          }
+        });
+    panel.addView(eventReminders);
     EditText address = field(panel, "서버 주소", server, false);
     panel.addView(
         action(
@@ -1092,6 +1104,13 @@ public class MainActivity extends Activity {
     dialog.show();
   }
 
+  private void requestNotificationPermission(boolean force) {
+    if (Build.VERSION.SDK_INT < 33 || EventReminders.hasNotificationPermission(this)) return;
+    if (!force && preferences.getBoolean("notification_permission_asked", false)) return;
+    preferences.edit().putBoolean("notification_permission_asked", true).apply();
+    requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 63);
+  }
+
   private void cacheWidget() {
     store.updateWidget();
     CalendarWidget.refreshAll(this);
@@ -1105,6 +1124,10 @@ public class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     timer.post(refresh);
+    if (store != null && store.view().optJSONObject("user") != null && EventReminders.isEnabled(this)) {
+      requestNotificationPermission(false);
+      EventReminders.reschedule(this);
+    }
     if (store != null && preferences.getBoolean("sync_enabled", false)) {
       String cookie = SessionCookies.get(this, server);
       if (cookie != null) CalendarSync.submit(this, cookie, "", null);
@@ -1285,6 +1308,14 @@ public class MainActivity extends Activity {
     if (request == 41) {
       if (CalendarSync.permitted(this)) selectCalendar();
       else syncNotice("캘린더 권한을 허용해야 연동할 수 있습니다. 가족 달력은 계속 사용할 수 있습니다.");
+    }
+    if (request == 63) {
+      if (EventReminders.hasNotificationPermission(this)) {
+        EventReminders.reschedule(this);
+        notice("일정 30분 전 알림이 활성화되었습니다.");
+      } else {
+        notice("알림 권한이 허용되지 않았습니다. 휴대전화 설정에서 달력 앱 알림을 허용해 주세요.");
+      }
     }
   }
 }

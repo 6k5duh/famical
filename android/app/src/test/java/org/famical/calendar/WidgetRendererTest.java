@@ -155,6 +155,52 @@ public class WidgetRendererTest {
         assertEquals(2,WidgetEvents.monthColors(snapshot.monthEvents,java.time.YearMonth.of(2026,11),false,true,false).get(17).size());
         assertFalse(snapshot.todayLines.contains("개인 약속"));
     }
+    @Test public void personalLeaveKeywordSwitchesWidgetToPersonalAndFamily() throws Exception {
+        for (String leaveTitle : new String[]{"정성대 휴가", "정성대 년차", "정성대 근속휴", "정성대 경조휴"}) {
+            org.json.JSONArray response = new org.json.JSONArray()
+                .put(new org.json.JSONObject().put("day", "2026-11-17").put("title", leaveTitle).put("category", "work").put("visibility", "private"))
+                .put(new org.json.JSONObject().put("day", "2026-11-17").put("title", "회사 회의").put("category", "work").put("visibility", "shared"))
+                .put(new org.json.JSONObject().put("day", "2026-11-17").put("title", "가족 식사").put("category", "family").put("visibility", "shared"))
+                .put(new org.json.JSONObject().put("day", "2026-11-17").put("title", "병원 예약").put("category", "personal").put("visibility", "private"));
+            // Works even when autoSwitch is off and private work events are hidden.
+            WidgetEvents.Snapshot snapshot = WidgetEvents.parse(response.toString(), LocalDate.of(2026, 11, 17), false, false);
+            assertTrue(WidgetEvents.hasPersonalLeave(snapshot.personalLeaveDays, LocalDate.of(2026, 11, 17)));
+            assertTrue(snapshot.offLines.contains("가족 식사"));
+            assertTrue(snapshot.offLines.contains("병원 예약"));
+            assertFalse(snapshot.offLines.contains("회사 회의"));
+            assertFalse(snapshot.offLines.contains(leaveTitle));
+            // Renderer switches to 개인+가족 lines and hides work markers when widget_leave_days includes today.
+            Context c = RuntimeEnvironment.getApplication();
+            c.getSharedPreferences("famical", Context.MODE_PRIVATE).edit()
+                .putBoolean("widget_auto_switch", false)
+                .putBoolean("widget_private", false)
+                .putString("widget_day", "2026-11-17")
+                .putString("widget_lines", snapshot.todayLines)
+                .putString("widget_lines_work", snapshot.workLines)
+                .putString("widget_lines_off", snapshot.offLines)
+                .putString("widget_leave_days", snapshot.personalLeaveDays)
+                .putString("widget_month", "2026-11")
+                .putString("widget_month_events", snapshot.monthEvents)
+                .apply();
+            View view = WidgetRenderer.create(c, 300, 480, LocalDate.of(2026, 11, 17), java.time.YearMonth.of(2026, 11), 19, snapshot.monthEvents).apply(c, new FrameLayout(c));
+            String eventsText = ((TextView) view.findViewById(R.id.widget_events)).getText().toString();
+            String shiftText = ((TextView) view.findViewById(R.id.widget_shift)).getText().toString();
+            assertTrue(shiftText.contains("개인+가족"));
+            assertTrue(eventsText.contains("가족 식사"));
+            assertTrue(eventsText.contains("병원 예약"));
+            assertFalse(eventsText.contains("회사 회의"));
+        }
+        // Personal-category leave event also triggers off-mode and appears in personal+family.
+        org.json.JSONArray personalLeave = new org.json.JSONArray()
+            .put(new org.json.JSONObject().put("day", "2026-11-17").put("title", "정성대 휴가").put("category", "personal").put("visibility", "private"))
+            .put(new org.json.JSONObject().put("day", "2026-11-17").put("title", "회사 회의").put("category", "work"));
+        WidgetEvents.Snapshot pSnap = WidgetEvents.parse(personalLeave.toString(), LocalDate.of(2026, 11, 17), false, true);
+        assertTrue(WidgetEvents.hasPersonalLeave(pSnap.personalLeaveDays, LocalDate.of(2026, 11, 17)));
+        assertTrue(pSnap.offLines.contains("정성대 휴가"));
+        assertFalse(pSnap.offLines.contains("회사 회의"));
+        // Clear widget_leave_days after test so other tests start clean.
+        RuntimeEnvironment.getApplication().getSharedPreferences("famical", Context.MODE_PRIVATE).edit().remove("widget_leave_days").apply();
+    }
     @Test public void crossMonthRangeIsClampedToDisplayedMonth() throws Exception {
         WidgetEvents.Snapshot snapshot=WidgetEvents.parse("[{\"day\":\"2026-10-30\",\"end_day\":\"2026-11-02\",\"title\":\"range\"}]",LocalDate.of(2026,11,17),false);
         java.util.List<java.util.List<Integer>> colors=WidgetEvents.monthColors(snapshot.monthEvents,java.time.YearMonth.of(2026,11),false);
