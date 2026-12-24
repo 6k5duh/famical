@@ -64,10 +64,14 @@ namespace Famical.Windows
         private bool closed, exiting;
         private bool remindersEnabled = true;
         private bool teamCEnabled = true;
+        private bool autoUpdateEnabled = true;
         private readonly NativeStore store;
         private readonly EventReminders reminders;
+        private readonly AutoUpdater updater;
         private readonly DispatcherTimer syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         private readonly DispatcherTimer reminderTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        private readonly DispatcherTimer updateStartupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        private readonly DispatcherTimer updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
         private WindowState lastVisibleState = WindowState.Normal;
         private readonly DispatcherTimer settingsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
 
@@ -88,6 +92,7 @@ namespace Famical.Windows
             server = RestoreSettings();
             store = new NativeStore(server, dataDir);
             reminders = new EventReminders(dataDir);
+            updater = new AutoUpdater(dataDir);
 
             WindowChrome.SetWindowChrome(this, new WindowChrome
             {
@@ -145,7 +150,7 @@ namespace Famical.Windows
             {
                 teamCEnabled = enabled;
                 SaveSettings();
-            }));
+            }, () => CheckForUpdates(true)));
             var surface = new Border
             {
                 CornerRadius = new CornerRadius(12),
@@ -169,12 +174,25 @@ namespace Famical.Windows
                 if (remindersEnabled) CheckReminders();
             };
             trayMenu.Items.Add(reminderItem);
+            var autoUpdateItem = new Forms.ToolStripMenuItem("자동 업데이트")
+            {
+                Checked = autoUpdateEnabled,
+                CheckOnClick = true
+            };
+            autoUpdateItem.CheckedChanged += (_, __) =>
+            {
+                autoUpdateEnabled = autoUpdateItem.Checked;
+                SaveSettings();
+                if (autoUpdateEnabled) CheckForUpdates(false);
+            };
+            trayMenu.Items.Add(autoUpdateItem);
+            trayMenu.Items.Add("업데이트 확인", null, (_, __) => CheckForUpdates(true));
             trayMenu.Items.Add("종료", null, (_, __) => { AllowExit(); Application.Current.Shutdown(); });
             trayIcon = System.Drawing.Icon.ExtractAssociatedIcon(typeof(Program).Assembly.Location);
             tray = new Forms.NotifyIcon
             {
                 Icon = trayIcon,
-                Text = "달력",
+                Text = "달력 " + AutoUpdater.CurrentVersionText,
                 ContextMenuStrip = trayMenu,
                 Visible = true
             };
@@ -185,6 +203,14 @@ namespace Famical.Windows
             syncTimer.Start();
             reminderTimer.Tick += (_, __) => CheckReminders();
             reminderTimer.Start();
+            updateStartupTimer.Tick += (_, __) =>
+            {
+                updateStartupTimer.Stop();
+                if (autoUpdateEnabled) CheckForUpdates(false);
+            };
+            updateStartupTimer.Start();
+            updateTimer.Tick += (_, __) => { if (autoUpdateEnabled) CheckForUpdates(false); };
+            updateTimer.Start();
             Navigate();
             CheckReminders();
             settingsTimer.Tick += (_, __) => { settingsTimer.Stop(); SaveSettings(); };
@@ -210,6 +236,9 @@ namespace Famical.Windows
                 settingsTimer.Stop();
                 syncTimer.Stop();
                 reminderTimer.Stop();
+                updateStartupTimer.Stop();
+                updateTimer.Stop();
+                updater.Dispose();
                 store.Dispose();
             };
         }
@@ -329,6 +358,50 @@ namespace Famical.Windows
             }
         }
 
+        private async void CheckForUpdates(bool manual)
+        {
+            if (closed || exiting)
+                return;
+            if (!manual && !autoUpdateEnabled)
+                return;
+            var result = await updater.CheckAndStageAsync();
+            if (closed || exiting)
+                return;
+            switch (result.Status)
+            {
+                case UpdateStatus.UpToDate:
+                case UpdateStatus.Busy:
+                    if (manual)
+                        tray.ShowBalloonTip(5000, "달력 업데이트", result.Message, Forms.ToolTipIcon.Info);
+                    break;
+                case UpdateStatus.Failed:
+                    if (manual)
+                        tray.ShowBalloonTip(7000, "달력 업데이트 실패", result.Message, Forms.ToolTipIcon.Warning);
+                    break;
+                case UpdateStatus.ReadyToApply:
+                    if (!manual && Application.Current != null && Application.Current.Windows.Count > 1)
+                    {
+                        // Avoid restarting while a modal dialog (event editor/settings) is open; retry shortly.
+                        updateStartupTimer.Interval = TimeSpan.FromMinutes(2);
+                        updateStartupTimer.Start();
+                        return;
+                    }
+                    try
+                    {
+                        tray.ShowBalloonTip(5000, $"달력 v{result.RemoteVersion} 업데이트", "새 버전을 적용하고 다시 시작합니다.", Forms.ToolTipIcon.Info);
+                        updater.LaunchApplyHelper(result.StagingDir, !IsVisible);
+                        AllowExit();
+                        Application.Current.Shutdown();
+                    }
+                    catch (Exception ex)
+                    {
+                        if (manual)
+                            tray.ShowBalloonTip(7000, "달력 업데이트 실패", ex.Message, Forms.ToolTipIcon.Warning);
+                    }
+                    break;
+            }
+        }
+
         private Uri RestoreSettings()
         {
             try
@@ -339,6 +412,7 @@ namespace Famical.Windows
                 Opacity = Clamp((double?)settings.Attribute("opacity") ?? 1, 0.4, 1);
                 remindersEnabled = (bool?)settings.Attribute("reminders") ?? true;
                 teamCEnabled = (bool?)settings.Attribute("teamC") ?? true;
+                autoUpdateEnabled = (bool?)settings.Attribute("autoUpdate") ?? true;
                 double left = (double?)settings.Attribute("left") ?? double.NaN;
                 double top = (double?)settings.Attribute("top") ?? double.NaN;
                 if (!double.IsNaN(left) && !double.IsInfinity(left) &&
@@ -382,7 +456,8 @@ namespace Famical.Windows
                     new XAttribute("state", lastVisibleState.ToString()),
                     new XAttribute("opacity", Opacity),
                     new XAttribute("reminders", remindersEnabled),
-                    new XAttribute("teamC", teamCEnabled)).Save(Path.Combine(dataDir, "window.xml"));
+                    new XAttribute("teamC", teamCEnabled),
+                    new XAttribute("autoUpdate", autoUpdateEnabled)).Save(Path.Combine(dataDir, "window.xml"));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

@@ -13,6 +13,7 @@ namespace Famical.Windows
         private readonly NativeStore store;
         private readonly Func<bool> getTeamCEnabled;
         private readonly Action<bool> setTeamCEnabled;
+        private readonly Action checkUpdate;
         private readonly Almanac almanac = new Almanac();
         private readonly Grid days = new Grid();
         private readonly TextBlock title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 17 };
@@ -31,11 +32,12 @@ namespace Famical.Windows
         private bool mine;
         private readonly DispatcherTimer resizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         private bool TeamCEnabled => getTeamCEnabled == null || getTeamCEnabled();
-        internal CalendarView(NativeStore store, Func<bool> getTeamCEnabled = null, Action<bool> setTeamCEnabled = null)
+        internal CalendarView(NativeStore store, Func<bool> getTeamCEnabled = null, Action<bool> setTeamCEnabled = null, Action checkUpdate = null)
         {
             this.store = store;
             this.getTeamCEnabled = getTeamCEnabled;
             this.setTeamCEnabled = setTeamCEnabled;
+            this.checkUpdate = checkUpdate;
             var bar = new DockPanel();
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
             actions.Children.Add(Button("+ 일정", () => Edit(null, null, DateTime.Today)));
@@ -483,7 +485,7 @@ namespace Famical.Windows
                 return;
             }
             var form = Form();
-            var dialog = Dialog("설정 · " + view.user.name, form);
+            var dialog = Dialog("설정 · " + view.user.name + " (" + AutoUpdater.CurrentVersionText + ")", form);
             var owner = Choice(form, "일정 보기", new[] { "전체 일정", "내 일정" }, mine ? 1 : 0);
             bool initialTeamC = TeamCEnabled;
             string[] shiftCodes = null;
@@ -536,6 +538,8 @@ namespace Famical.Windows
                 _ = store.Sync();
             }));
             form.Children.Add(Button("지금 동기화", () => { _ = store.Sync(); dialog.Close(); }));
+            if (checkUpdate != null)
+                form.Children.Add(Button("업데이트 확인 (" + AutoUpdater.CurrentVersionText + ")", () => { dialog.Close(); checkUpdate(); }));
             form.Children.Add(Button("같은 계정으로 재로그인", () => { dialog.Close(); Login(); }));
             foreach (var pending in view.pending.Where(p => p.conflict || p.error != ""))
             {

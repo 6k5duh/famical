@@ -186,6 +186,15 @@ jobs:
           ls -la
           FILES=(famical-nas-*.zip famical-android-*.apk famical-windows-*.zip)
           test "${#FILES[@]}" -gt 0
+          WIN_SHA256=$(sha256sum famical-windows-x64-latest.zip | awk '{print $1}')
+          cat > windows-update.json <<JSON
+          {
+            "version": "${WINDOWS_VERSION}",
+            "url": "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/famical-windows-x64-latest.zip",
+            "sha256": "${WIN_SHA256}"
+          }
+          JSON
+          FILES+=(windows-update.json)
           sha256sum "${FILES[@]}" > SHA256SUMS
           IMAGE="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
           TAG="latest-release"
