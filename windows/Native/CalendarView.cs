@@ -11,6 +11,8 @@ namespace Famical.Windows
     internal sealed partial class CalendarView : DockPanel
     {
         private readonly NativeStore store;
+        private readonly Func<bool> getTeamCEnabled;
+        private readonly Action<bool> setTeamCEnabled;
         private readonly Almanac almanac = new Almanac();
         private readonly Grid days = new Grid();
         private readonly TextBlock title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 17 };
@@ -28,9 +30,12 @@ namespace Famical.Windows
         private string category = "work";
         private bool mine;
         private readonly DispatcherTimer resizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        internal CalendarView(NativeStore store)
+        private bool TeamCEnabled => getTeamCEnabled == null || getTeamCEnabled();
+        internal CalendarView(NativeStore store, Func<bool> getTeamCEnabled = null, Action<bool> setTeamCEnabled = null)
         {
             this.store = store;
+            this.getTeamCEnabled = getTeamCEnabled;
+            this.setTeamCEnabled = setTeamCEnabled;
             var bar = new DockPanel();
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
             actions.Children.Add(Button("+ 일정", () => Edit(null, null, DateTime.Today)));
@@ -114,16 +119,31 @@ namespace Famical.Windows
             almanac.Holiday(date) != "" || date.DayOfWeek == DayOfWeek.Sunday
                 ? Brush("#ff737b") : date.DayOfWeek == DayOfWeek.Saturday ? Brush("#8ac4ff") : Brushes.White;
 
-        private string Shift(DateTime day, NativeUser user)
+        private string Shift(DateTime day, NativeUser user, out string backgroundHex)
         {
+            backgroundHex = "#16344a";
             if (user == null || user.shift_on == 0 || day.DayOfWeek == DayOfWeek.Sunday)
                 return "";
+            if (user.shift_team == "C")
+            {
+                if (!TeamCEnabled)
+                    return "";
+                var info = ShiftTeamC.ForDate(day);
+                if (info == null)
+                    return "";
+                backgroundHex = info.BackgroundHex;
+                return info.Label;
+            }
             if (user.shift_team == "none")
+            {
+                backgroundHex = "#18404f";
                 return "주간";
+            }
             long week = (long)Math.Floor((day - new DateTime(2026, 11, 16)).TotalDays / 7);
             bool night = (week % 2 + 2) % 2 == 0;
             if (user.shift_team == "B")
                 night = !night;
+            backgroundHex = night ? "#293350" : "#18404f";
             return night ? "야간" : "주간";
         }
         private void Render()
@@ -177,7 +197,7 @@ namespace Famical.Windows
             {
                 var date = first.AddDays(i);
                 bool outside = date.Month != month.Month;
-                string shift = Shift(date, view.user), holiday = almanac.Holiday(date);
+                string shift = Shift(date, view.user, out string shiftBg), holiday = almanac.Holiday(date);
                 var panel = new StackPanel { Margin = new Thickness(3) };
                 var border = new Border
                 {
@@ -187,7 +207,7 @@ namespace Famical.Windows
                     BorderBrush = Brush(date == DateTime.Today ? "#e65353" : "#476079"),
                     BorderThickness = new Thickness(date == DateTime.Today ? 2 : .5),
                     ClipToBounds = true,
-                    Background = Brush(date.DayOfWeek == DayOfWeek.Sunday || holiday != "" ? "#392d39" : shift == "야간" ? "#293350" : shift == "주간" ? "#18404f" : "#16344a"),
+                    Background = Brush(date.DayOfWeek == DayOfWeek.Sunday || holiday != "" ? "#392d39" : shiftBg),
                     Opacity = outside ? .55 : 1
                 };
                 border.MouseLeftButtonDown += (_, e) =>
@@ -465,8 +485,56 @@ namespace Famical.Windows
             var form = Form();
             var dialog = Dialog("설정 · " + view.user.name, form);
             var owner = Choice(form, "일정 보기", new[] { "전체 일정", "내 일정" }, mine ? 1 : 0);
-            var shift = Choice(form, "교대조", new[] { "A조", "B조", "해당 없음 (주간)", "교대 표시 끄기" }, view.user.shift_on == 0 ? 3 : view.user.shift_team == "B" ? 1 : view.user.shift_team == "none" ? 2 : 0);
-            form.Children.Add(Button("적용", () => { mine = owner.SelectedIndex == 1; store.Preference(new[] { "A", "B", "none", "none" }[shift.SelectedIndex], shift.SelectedIndex != 3); dialog.Close(); _ = store.Sync(); }));
+            bool initialTeamC = TeamCEnabled;
+            string[] shiftCodes = null;
+            var shift = Choice(form, "교대조", Array.Empty<string>(), -1);
+            void PopulateShift(bool enableC, string selectedCode)
+            {
+                if (enableC)
+                {
+                    shiftCodes = new[] { "A", "B", "C", "none", "off" };
+                    shift.ItemsSource = new[] { "A조", "B조", "C조 (2027 한시)", "해당 없음 (주간)", "교대 표시 끄기" };
+                }
+                else
+                {
+                    shiftCodes = new[] { "A", "B", "none", "off" };
+                    shift.ItemsSource = new[] { "A조", "B조", "해당 없음 (주간)", "교대 표시 끄기" };
+                    if (selectedCode == "C")
+                        selectedCode = "B";
+                }
+                int idx = Array.IndexOf(shiftCodes, selectedCode);
+                shift.SelectedIndex = idx >= 0 ? idx : 0;
+            }
+            string currentCode = view.user.shift_on == 0 ? "off"
+                : view.user.shift_team == "B" ? "B"
+                : view.user.shift_team == "C" ? "C"
+                : view.user.shift_team == "none" ? "none" : "A";
+            PopulateShift(initialTeamC, currentCode);
+            var teamCBox = new CheckBox
+            {
+                Content = "C조(2027 한시) 사용",
+                IsChecked = initialTeamC,
+                Foreground = Brushes.White,
+                Margin = new Thickness(0, 8, 0, 4),
+                ToolTip = "한시 운영 종료 시 체크를 해제하면 C조 선택과 표시를 끌 수 있습니다."
+            };
+            teamCBox.Checked += (_, __) => PopulateShift(true, shift.SelectedIndex >= 0 && shift.SelectedIndex < shiftCodes.Length ? shiftCodes[shift.SelectedIndex] : currentCode);
+            teamCBox.Unchecked += (_, __) => PopulateShift(false, shift.SelectedIndex >= 0 && shift.SelectedIndex < shiftCodes.Length ? shiftCodes[shift.SelectedIndex] : currentCode);
+            form.Children.Add(teamCBox);
+            form.Children.Add(Button("적용", () =>
+            {
+                mine = owner.SelectedIndex == 1;
+                bool enableC = teamCBox.IsChecked == true;
+                setTeamCEnabled?.Invoke(enableC);
+                string chosen = shift.SelectedIndex >= 0 && shift.SelectedIndex < shiftCodes.Length ? shiftCodes[shift.SelectedIndex] : "A";
+                if (chosen == "off")
+                    store.Preference("none", false);
+                else
+                    store.Preference(chosen, true);
+                Render();
+                dialog.Close();
+                _ = store.Sync();
+            }));
             form.Children.Add(Button("지금 동기화", () => { _ = store.Sync(); dialog.Close(); }));
             form.Children.Add(Button("같은 계정으로 재로그인", () => { dialog.Close(); Login(); }));
             foreach (var pending in view.pending.Where(p => p.conflict || p.error != ""))

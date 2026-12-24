@@ -4,6 +4,9 @@
   background: #0b1824;
   --night: #293350;
   --day: #18404f;
+  --c1: #18404f;
+  --c2: #1f4534;
+  --c3: #3d2c56;
   --weekend: #392d39;
 }
 
@@ -56,6 +59,9 @@
 .desktop .cell { background: #16344a; border-color: #3c566b; }
 .desktop .cell.day { background: var(--day); }
 .desktop .cell.night { background: var(--night); }
+.desktop .cell.c1 { background: var(--c1); }
+.desktop .cell.c2 { background: var(--c2); }
+.desktop .cell.c3 { background: var(--c3); }
 .desktop .cell.weekend, .desktop .cell.holiday { background: var(--weekend); }
 .desktop .cell.today { box-shadow: inset 0 0 0 2px #efc972; }
 .desktop .today .date { color: #172e3e; background: #efc972; }

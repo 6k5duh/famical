@@ -920,29 +920,59 @@ public class MainActivity extends Activity {
                     .show();
               }));
       Spinner owner = choice(panel, "일정 보기", new String[] {"전체 일정", "내 일정"}, mine ? 1 : 0);
-      int team =
+      boolean teamCEnabled = ShiftTeamC.isEnabled(this);
+      String[] teamLabels =
+          teamCEnabled
+              ? new String[] {"A조", "B조", "C조 (2027 한시)", "해당 없음 (주간)", "교대 표시 끄기"}
+              : new String[] {"A조", "B조", "해당 없음 (주간)", "교대 표시 끄기"};
+      String[] teamValues =
+          teamCEnabled
+              ? new String[] {"A", "B", "C", "none", "none"}
+              : new String[] {"A", "B", "none", "none"};
+      int offIdx = teamLabels.length - 1;
+      String currentTeam = user.optString("shift_team", "A");
+      int teamIdx =
           user.optInt("shift_on") == 0
-              ? 3
-              : user.optString("shift_team").equals("B")
+              ? offIdx
+              : currentTeam.equals("B")
                   ? 1
-                  : user.optString("shift_team").equals("none") ? 2 : 0;
-      Spinner shift =
-          choice(panel, "교대조", new String[] {"A조", "B조", "해당 없음 (주간)", "교대 표시 끄기"}, team);
+                  : (teamCEnabled && currentTeam.equals("C"))
+                      ? 2
+                      : currentTeam.equals("none") ? offIdx - 1 : 0;
+      Spinner shift = choice(panel, "교대조", teamLabels, teamIdx);
       panel.addView(
           action(
               "적용",
               () -> {
                 try {
                   mine = owner.getSelectedItemPosition() == 1;
-                  store.preference(
-                      new String[] {"A", "B", "none", "none"}[shift.getSelectedItemPosition()],
-                      shift.getSelectedItemPosition() != 3);
+                  int chosen = shift.getSelectedItemPosition();
+                  store.preference(teamValues[chosen], chosen != offIdx);
                   dialog.dismiss();
                   store.sync();
                 } catch (Exception e) {
                   notice(e.getMessage());
                 }
               }));
+      CheckBox teamCToggle = new CheckBox(this);
+      teamCToggle.setText("C조(2027 한시) 사용");
+      teamCToggle.setChecked(teamCEnabled);
+      teamCToggle.setOnCheckedChangeListener(
+          (b, on) -> {
+            ShiftTeamC.setEnabled(this, on);
+            if (!on && "C".equals(user.optString("shift_team"))) {
+              try {
+                store.preference("B", user.optInt("shift_on", 1) != 0);
+                store.sync();
+              } catch (Exception ignored) {
+              }
+            }
+            cacheWidget();
+            render();
+            dialog.dismiss();
+            settings();
+          });
+      panel.addView(teamCToggle);
       panel.addView(
           action(
               "오늘",

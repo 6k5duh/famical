@@ -24,6 +24,7 @@ final class WidgetSummary {
     static String shift(LocalDate date, String team, boolean enabled) {
         if (!enabled || date.getDayOfWeek()==DayOfWeek.SUNDAY) return "";
         if ("none".equals(team)) return "주간";
+        if ("C".equals(team)) return ShiftTeamC.widgetHeader(date);
         return team+"조 "+(nightShift(date,team)?"야간":"주간");
     }
     private static boolean weekday(LocalDate date) {
@@ -41,7 +42,7 @@ final class WidgetSummary {
                               Predicate<LocalDate> holiday) {
         LocalDate today = now.toLocalDate();
         LocalTime time = now.toLocalTime();
-        if (!enabled || "none".equals(team)) {
+        if (!enabled || "none".equals(team) || "C".equals(team)) {
             return weekday(today) && !holiday.test(today)
                     && !time.isBefore(DAY_START) && time.isBefore(SHIFT_CHANGE);
         }

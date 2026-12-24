@@ -11,6 +11,9 @@
     <color name="calendar_holiday_cell">#402C35</color>
     <color name="calendar_night_cell">#3B3830</color>
     <color name="calendar_day_cell">#223C34</color>
+    <color name="calendar_c1_cell">#223C34</color>
+    <color name="calendar_c2_cell">#1F3449</color>
+    <color name="calendar_c3_cell">#342847</color>
     <color name="calendar_selection">#4075AFA0</color>
     <color name="calendar_line">#536560</color>
     <color name="calendar_today_line">#FF777E</color>

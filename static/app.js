@@ -1,17 +1,32 @@
 import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs';
+import {teamCShift, TEAM_C_STORAGE_KEY} from './shift-team-c.mjs';
 const $ = id => document.getElementById(id);
 let csrf = '', me = null, events = [], lunar = {}, holidays = {}, cursor = new Date(), requestNo = 0, preferenceEpoch = 0, savingPreferences = false, lastRenderSignature = '';
+let serverTeamCEnabled = true, teamCEnabled = true;
+try { teamCEnabled = localStorage.getItem(TEAM_C_STORAGE_KEY) !== 'false'; } catch {}
 const lunarCache = new Map(), holidaysCache = new Map(), eventsMonthCache = new Map();
 const key = 'familyCalendar.shift';
 let prefs = {on:true, team:'A'};
+function teamCActive() { return serverTeamCEnabled && teamCEnabled; }
+function syncTeamCControls() {
+  const wrap = $('teamCToggleWrap'), toggle = $('teamCEnabled'), select = $('team');
+  if (wrap) wrap.hidden = !serverTeamCEnabled;
+  if (toggle) toggle.checked = teamCEnabled;
+  const optionC = select?.querySelector?.('option[value="C"]');
+  if (optionC) { optionC.hidden = !teamCActive(); optionC.disabled = !teamCActive(); }
+}
 // The account is authoritative; this mirror is read by the native widgets.
 function applyPreferences(u) {
-  prefs={on:!!u.shift_on,team:['A','B','none'].includes(u.shift_team)?u.shift_team:'A'};
+  const allowed = teamCActive() ? ['A','B','C','none'] : ['A','B','none'];
+  const rawTeam = u.shift_team;
+  prefs={on:!!u.shift_on,team:allowed.includes(rawTeam)?rawTeam:(rawTeam==='C'?'B':'A')};
   $('shiftOn').checked=prefs.on; $('team').value=prefs.team;
+  syncTeamCControls();
   try { localStorage.setItem(key,JSON.stringify(prefs)); } catch {}
 }
 $('shiftOn').checked = prefs.on;
 $('team').value = prefs.team;
+syncTeamCControls();
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 async function api(path, method='GET', body) {
   const r = await fetch('/api/'+path, {method, credentials:'same-origin',
@@ -60,7 +75,7 @@ function show() {
   }
 }
 async function boot() {
-  try { const d=await api('me'); csrf=d.csrf; me=d.user; if(me) applyPreferences(me); show(); if(me) await load(); }
+  try { const d=await api('me'); csrf=d.csrf; me=d.user; if(typeof d.team_c_enabled==='boolean') serverTeamCEnabled=d.team_c_enabled; syncTeamCControls(); if(me) applyPreferences(me); show(); if(me) await load(); }
   catch(e) { say(e.message); }
 }
 async function load() {
@@ -84,6 +99,7 @@ async function load() {
     if (n!==requestNo || !me) return;
     if(!account.user){me=null;show();return;}
     if(account.user.id!==me.id){me=null;show();await boot();return;}
+    if(typeof account.team_c_enabled==='boolean') serverTeamCEnabled=account.team_c_enabled;
     if(epoch===preferenceEpoch&&!savingPreferences){me=account.user;applyPreferences(me);}
     // A range crossing a month boundary is returned by both monthly requests.
     events=[...new Map(pages.flatMap(page=>page[0]).map(event=>
@@ -94,12 +110,20 @@ async function load() {
     $('sync').textContent=''; say('');
   } catch(e) { say(e.message); }
 }
-function shift(d) {
-  if (!prefs.on || d.getDay()===0) return '';
-  if (prefs.team==='none') return 'day';
+function shiftDetail(d) {
+  if (!prefs.on || d.getDay()===0) return null;
+  if (prefs.team==='C') {
+    if (!teamCActive()) return null;
+    return teamCShift(d);
+  }
+  if (prefs.team==='none') return {code:'day', label:'주간'};
   const weeks=Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,10,16))/604800000);
   const aNight=((weeks%2)+2)%2===0;
-  return (prefs.team==='A' ? aNight : !aNight) ? 'night' : 'day';
+  const isNight = prefs.team==='A' ? aNight : !aNight;
+  return isNight ? {code:'night', label:'야간'} : {code:'day', label:'주간'};
+}
+function shift(d) {
+  return shiftDetail(d)?.code || '';
 }
 function render() {
   const grid=$('grid');
@@ -111,15 +135,20 @@ function render() {
   const rowHeight = desktopEntry ? Math.floor(grid.clientHeight / Math.ceil((offset + last) / 7)) : 0;
   const finePointer = typeof matchMedia === 'function' ? matchMedia('(pointer: fine)').matches : true;
   const narrowDesktop = desktopEntry && typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+  const cActive = teamCActive();
   const renderSignature = JSON.stringify([
-    y, m, todayIso, eventView, category, prefs.on, prefs.team, savingPreferences,
+    y, m, todayIso, eventView, category, prefs.on, prefs.team, cActive, savingPreferences,
     rowHeight, narrowDesktop, me?.id, events, lunar, holidays
   ]);
   if (renderSignature === lastRenderSignature) return;
   lastRenderSignature = renderSignature;
 
   $('monthTitle').textContent=`${y}년 ${m+1}월`;
-  $('legend').hidden=!prefs.on; $('team').disabled=savingPreferences||!prefs.on;
+  $('legend').hidden=!prefs.on;
+  if ($('legendAB')) $('legendAB').hidden = prefs.team === 'C' && cActive;
+  if ($('legendC')) $('legendC').hidden = !(prefs.team === 'C' && cActive);
+  $('team').disabled=savingPreferences||!prefs.on;
+  if ($('teamCEnabled')) $('teamCEnabled').disabled = savingPreferences;
   const visible = events.filter(event =>
     ((event.category !== 'personal' && eventView !== 'mine') || event.owner === me.id) &&
     (category === 'all' || event.category === category)
@@ -142,7 +171,7 @@ function render() {
     for(let col=0; col<7; col++) {
       const stamp=dates[col], cell=document.createElement('div'); cell.className='cell';
       cell.style.gridColumn=String(col+1); cell.style.gridRow=desktopEntry ? '1 / -1' : `1 / span ${lanes+2}`;
-      const d=new Date(y,m,base+col-offset+1), day=d.getDate(), s=shift(d);
+      const d=new Date(y,m,base+col-offset+1), day=d.getDate(), info=shiftDetail(d), s=info?.code||'';
       const outsideMonth=d.getMonth()!==m || d.getFullYear()!==y;
       cell.setAttribute('data-date',stamp);
       if(outsideMonth) cell.classList.add('outside-month');
@@ -151,10 +180,10 @@ function render() {
       if(stamp===todayIso) cell.classList.add('today');
       const heading=document.createElement('div'); heading.className='date-heading';
       const num=document.createElement('span'); num.className='date'; num.textContent=day; heading.append(num);
-      if(s) {
+      if(info) {
         const tag=document.createElement('span');
         tag.className='shift';
-        tag.textContent=s==='night'?'야간':'주간';
+        tag.textContent=info.label;
         heading.append(tag);
       }
       const detail=document.createElement('div');
@@ -179,7 +208,7 @@ function render() {
       }
       cell.append(detail);
       cell.tabIndex=0; cell.setAttribute('role','button');
-      cell.setAttribute('aria-label',[`${d.getFullYear()}년 ${d.getMonth()+1}월 ${day}일`,reason,s && (s==='night'?'야간':'주간'),'일정 추가'].filter(Boolean).join(' '));
+      cell.setAttribute('aria-label',[`${d.getFullYear()}년 ${d.getMonth()+1}월 ${day}일`,reason,info?.label,'일정 추가'].filter(Boolean).join(' '));
       cell.onclick=e=>{if(e.target.closest('.date-heading') || !finePointer) edit({day:stamp});};
       cell.ondblclick=()=>{if(!$('editor').open) edit({day:stamp}, true);};
       cell.onkeydown=e=>{if(e.target===cell&&(e.key==='Enter'||e.key===' ')){e.preventDefault();edit({day:stamp});}};
@@ -416,6 +445,17 @@ for(const id of ['shiftOn','team']) $(id).onchange=async()=>{
     if(me?.id===uid){me=d.user;applyPreferences(me);say('교대 설정을 계정에 저장했습니다.');}
   } catch(e) {if(me?.id===uid){applyPreferences({shift_team:previous.team,shift_on:previous.on});say(e.message);}}
   finally {savingPreferences=false;$('shiftOn').disabled=false;if(me)render();}
+};
+if ($('teamCEnabled')) $('teamCEnabled').onchange = async () => {
+  teamCEnabled = $('teamCEnabled').checked;
+  try { localStorage.setItem(TEAM_C_STORAGE_KEY, String(teamCEnabled)); } catch {}
+  syncTeamCControls();
+  if (!teamCEnabled && prefs.team === 'C') {
+    $('team').value = 'B';
+    await $('team').onchange();
+    return;
+  }
+  if (me) render();
 };
 $('passwordButton').onclick=()=>{$('passwordForm').reset();$('passwordError').textContent='';$('passwordDialog').showModal();};
 $('passwordClose').onclick=()=>$('passwordDialog').close();

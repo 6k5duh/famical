@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { ERROR_MESSAGES, HttpError, createAuth } from './src/auth.ts';
 import { EVENT_COLORS, createEventsRouter } from './src/events.ts';
+import { isTeamCEnabled } from './src/shiftTeamC.ts';
 import { SqliteStore } from './src/store.ts';
 import { createSyncRouter } from './src/sync.ts';
 
@@ -21,6 +22,7 @@ export interface AppOptions {
   trustedProxyHops?: number;
   cookieSecure?: boolean;
   allowIframePreview?: boolean;
+  teamCEnabled?: boolean;
 }
 
 function parseTrustedProxyHops(env: NodeJS.ProcessEnv): number {
@@ -52,11 +54,14 @@ export function createApp(options: AppOptions = {}): { app: Express; store: Sqli
     options.allowIframePreview !== undefined
       ? options.allowIframePreview
       : env.ALLOW_IFRAME_PREVIEW === 'true';
+  const teamCEnabled =
+    options.teamCEnabled !== undefined ? options.teamCEnabled : isTeamCEnabled(env);
 
   const store = new SqliteStore({ dataDir: options.dataDir, env });
   const { sessionMiddleware, authContextMiddleware, csrfMiddleware, authRouter } = createAuth(store, {
     cookieSecure,
     allowIframePreview,
+    teamCEnabled,
   });
 
   const app = express();
@@ -108,6 +113,7 @@ export function createApp(options: AppOptions = {}): { app: Express; store: Sqli
       version: VERSION,
       desktop: req.query.view === 'desktop',
       event_colors: EVENT_COLORS,
+      team_c_enabled: teamCEnabled,
     });
   });
 

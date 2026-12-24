@@ -43,6 +43,9 @@ final class NativeMonthView extends View {
       colorHolidayCell,
       colorNightCell,
       colorDayCell,
+      colorC1Cell,
+      colorC2Cell,
+      colorC3Cell,
       colorLine,
       colorTodayLine,
       colorSelection,
@@ -162,6 +165,9 @@ final class NativeMonthView extends View {
     colorHolidayCell = context.getColor(R.color.calendar_holiday_cell);
     colorNightCell = context.getColor(R.color.calendar_night_cell);
     colorDayCell = context.getColor(R.color.calendar_day_cell);
+    colorC1Cell = context.getColor(R.color.calendar_c1_cell);
+    colorC2Cell = context.getColor(R.color.calendar_c2_cell);
+    colorC3Cell = context.getColor(R.color.calendar_c3_cell);
     colorLine = context.getColor(R.color.calendar_line);
     colorTodayLine = context.getColor(R.color.calendar_today_line);
     colorSelection = context.getColor(R.color.calendar_selection);
@@ -254,18 +260,28 @@ final class NativeMonthView extends View {
       int layer =
           canvas.saveLayerAlpha(
               left, top, left + width, top + height, YearMonth.from(day).equals(month) ? 255 : 140);
-      String holiday = calendar.holiday(day),
-          shift =
-              WidgetSummary.shift(
-                  day, user.optString("shift_team", "A"), user.optInt("shift_on", 1) != 0);
+      String holiday = calendar.holiday(day);
+      String shiftTeam = user.optString("shift_team", "A");
+      boolean shiftOn = user.optInt("shift_on", 1) != 0;
+      boolean teamCActive = "C".equals(shiftTeam) && ShiftTeamC.isEnabled(getContext());
+      ShiftTeamC.Info cInfo = shiftOn && teamCActive ? ShiftTeamC.forDate(day) : null;
+      String shift =
+          "C".equals(shiftTeam)
+              ? (cInfo == null ? "" : cInfo.label)
+              : WidgetSummary.shift(day, shiftTeam, shiftOn);
       if (shift.contains(" ")) shift = shift.substring(shift.indexOf(' ') + 1);
       boolean red = day.getDayOfWeek() == java.time.DayOfWeek.SUNDAY || !holiday.isEmpty();
-      paint.setColor(
+      int cellColor =
           red
               ? colorHolidayCell
-              : shift.equals("야간")
-                  ? colorNightCell
-                  : shift.equals("주간") ? colorDayCell : colorSurface);
+              : cInfo != null
+                  ? (cInfo.slot == 1
+                      ? colorC1Cell
+                      : cInfo.slot == 2 ? colorC2Cell : colorC3Cell)
+                  : shift.equals("야간")
+                      ? colorNightCell
+                      : shift.equals("주간") ? colorDayCell : colorSurface;
+      paint.setColor(cellColor);
       float inset = dp(1.5f);
       float cellRadius = dp(8);
       cellRect.set(left + inset, top + inset, left + width - inset, top + height - inset);
@@ -282,22 +298,33 @@ final class NativeMonthView extends View {
       paint.setColor(day.equals(LocalDate.now()) ? colorTodayLine : colorLine);
       canvas.drawRoundRect(cellRect, cellRadius, cellRadius, paint);
       paint.setStyle(Paint.Style.FILL);
+      String dayNum = String.valueOf(day.getDayOfMonth());
       text(
           canvas,
-          String.valueOf(day.getDayOfMonth()),
+          dayNum,
           left + dp(5),
           top + dp(17),
           14,
           red ? colorRed : day.getDayOfWeek() == DayOfWeek.SATURDAY ? colorSaturday : colorInk,
           width - dp(8));
-      text(canvas, shift, left + width - dp(23), top + dp(13), 8, colorSecondary, dp(22));
+      paint.setTextSize(dp(14));
+      float numberWidth = paint.measureText(dayNum);
+      float shiftBoxRight = left + width - dp(3);
+      float shiftMaxWidth = Math.max(dp(18), width - numberWidth - dp(10));
+      float shiftWidth = 0;
+      if (!shift.isEmpty()) {
+        float shiftSp = shift.length() > 3 && width < dp(68) ? 7f : 8f;
+        paint.setTextSize(dp(shiftSp));
+        shiftWidth = Math.min(shiftMaxWidth, paint.measureText(shift));
+        paint.setTextAlign(Paint.Align.RIGHT);
+        text(canvas, shift, shiftBoxRight, top + dp(13), shiftSp, colorSecondary, shiftMaxWidth);
+        paint.setTextAlign(Paint.Align.LEFT);
+      }
       boolean wide = width >= dp(116);
       String moon = calendar.lunar(day).replace("(음 ", "(");
-      paint.setTextSize(dp(14));
-      float numberWidth = paint.measureText(String.valueOf(day.getDayOfMonth()));
       float moonX = left + (wide ? dp(8) + numberWidth : dp(4));
       float baseline = top + dp(wide ? 16 : 29);
-      float right = left + width - (wide && !shift.isEmpty() ? dp(25) : dp(4));
+      float right = left + width - (wide && !shift.isEmpty() ? shiftWidth + dp(6) : dp(4));
       text(canvas, moon, moonX, baseline, 8, colorMoon, Math.max(0, right - moonX));
       if (!holiday.isEmpty()) {
         float from = moonX + paint.measureText(moon) + (moon.isEmpty() ? 0 : dp(2));

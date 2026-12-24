@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
 
-export type ShiftTeam = 'A' | 'B' | 'none';
+export type ShiftTeam = 'A' | 'B' | 'C' | 'none';
 export type EventVisibility = 'shared' | 'private';
 export type EventCategory = 'family' | 'work' | 'personal';
 export type CalendarType = 'solar' | 'lunar';
@@ -649,7 +649,9 @@ export class SqliteStore {
       name: String(row.name),
       password: String(row.password),
       admin: Number(row.admin) ? 1 : 0,
-      shift_team: (row.shift_team === 'B' || row.shift_team === 'none' ? row.shift_team : 'A') as ShiftTeam,
+      shift_team: (row.shift_team === 'B' || row.shift_team === 'C' || row.shift_team === 'none'
+        ? row.shift_team
+        : 'A') as ShiftTeam,
       shift_on: Number(row.shift_on) ? 1 : 0,
     };
   }

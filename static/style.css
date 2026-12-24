@@ -4,6 +4,9 @@
   background: #f6f5ef;
   --night: #f7efbb;
   --day: #dce9d8;
+  --c1: #dce9d8;
+  --c2: #dbe9f9;
+  --c3: #eae0f8;
   --weekend: #f3dfe1;
 }
 
@@ -66,10 +69,13 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: #285449; }
 .navigation h2 { margin: 0; min-width: 155px; text-align: center; }
 .navigation button { background: #eef2ed; color: #285449; }
 .settings { margin: 22px 0 16px; font-size: 14px; gap: 20px; }
-#legend { display: flex; align-items: center; gap: 7px; }
+#legend, #legendAB, #legendC { display: flex; align-items: center; gap: 7px; }
 i { display: inline-block; width: 15px; height: 15px; border: 1px solid #c6cebd; border-radius: 3px; }
 .night { background: var(--night); }
 .day { background: var(--day); }
+.c1 { background: var(--c1); }
+.c2 { background: var(--c2); }
+.c3 { background: var(--c3); }
 
 /* Calendar grid and cells */
 .weekdays {
@@ -109,6 +115,9 @@ i { display: inline-block; width: 15px; height: 15px; border: 1px solid #c6cebd;
 .cell.weekend { background: var(--weekend); }
 .cell.night { background: var(--night); }
 .cell.day { background: var(--day); }
+.cell.c1 { background: var(--c1); }
+.cell.c2 { background: var(--c2); }
+.cell.c3 { background: var(--c3); }
 .cell.holiday { background: #fbe5e4; }
 
 .day-detail { min-width: 0; }

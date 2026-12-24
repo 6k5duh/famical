@@ -561,3 +561,34 @@ test('server.ts shuts down gracefully with exit code 0 on SIGTERM', async () => 
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('ENABLE_TEAM_C controls temporary C-team preference availability', async () => {
+  const enabledSrv = await startTestServer({ env: { ENABLE_TEAM_C: 'true' } });
+  const disabledSrv = await startTestServer({ env: { ENABLE_TEAM_C: 'false' } });
+  try {
+    const c1 = new SessionClient(enabledSrv.baseUrl);
+    assert.equal((await c1.login('admin', 'admin-password-1234')).status, 200);
+    const me1 = await c1.request('/api/me');
+    assert.equal(me1.json.team_c_enabled, true);
+    const saveC = await c1.request('/api/preferences', {
+      method: 'PUT',
+      body: { shift_team: 'C', shift_on: true },
+    });
+    assert.equal(saveC.status, 200);
+    assert.equal(saveC.json.user.shift_team, 'C');
+
+    const c2 = new SessionClient(disabledSrv.baseUrl);
+    assert.equal((await c2.login('admin', 'admin-password-1234')).status, 200);
+    const me2 = await c2.request('/api/me');
+    assert.equal(me2.json.team_c_enabled, false);
+    const rejectC = await c2.request('/api/preferences', {
+      method: 'PUT',
+      body: { shift_team: 'C', shift_on: true },
+    });
+    assert.equal(rejectC.status, 400);
+  } finally {
+    await enabledSrv.close();
+    await disabledSrv.close();
+  }
+});
+

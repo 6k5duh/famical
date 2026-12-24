@@ -15,6 +15,7 @@ services:
       TRUSTED_PROXY_HOPS: "1"
       COOKIE_SECURE: "true"
       TZ: Asia/Seoul
+      ENABLE_TEAM_C: "true"
     volumes:
       - calendar-data:/data
     security_opt:

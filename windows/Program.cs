@@ -63,6 +63,7 @@ namespace Famical.Windows
         private readonly System.Drawing.Icon trayIcon;
         private bool closed, exiting;
         private bool remindersEnabled = true;
+        private bool teamCEnabled = true;
         private readonly NativeStore store;
         private readonly EventReminders reminders;
         private readonly DispatcherTimer syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
@@ -140,7 +141,11 @@ namespace Famical.Windows
                     DragMove();
             };
             bar.Children.Add(title);
-            panel.Children.Add(new CalendarView(store));
+            panel.Children.Add(new CalendarView(store, () => teamCEnabled, enabled =>
+            {
+                teamCEnabled = enabled;
+                SaveSettings();
+            }));
             var surface = new Border
             {
                 CornerRadius = new CornerRadius(12),
@@ -333,6 +338,7 @@ namespace Famical.Windows
                 Height = Clamp((double?)settings.Attribute("height") ?? Height, MinHeight, SystemParameters.VirtualScreenHeight);
                 Opacity = Clamp((double?)settings.Attribute("opacity") ?? 1, 0.4, 1);
                 remindersEnabled = (bool?)settings.Attribute("reminders") ?? true;
+                teamCEnabled = (bool?)settings.Attribute("teamC") ?? true;
                 double left = (double?)settings.Attribute("left") ?? double.NaN;
                 double top = (double?)settings.Attribute("top") ?? double.NaN;
                 if (!double.IsNaN(left) && !double.IsInfinity(left) &&
@@ -375,7 +381,8 @@ namespace Famical.Windows
                     new XAttribute("left", bounds.Left), new XAttribute("top", bounds.Top),
                     new XAttribute("state", lastVisibleState.ToString()),
                     new XAttribute("opacity", Opacity),
-                    new XAttribute("reminders", remindersEnabled)).Save(Path.Combine(dataDir, "window.xml"));
+                    new XAttribute("reminders", remindersEnabled),
+                    new XAttribute("teamC", teamCEnabled)).Save(Path.Combine(dataDir, "window.xml"));
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

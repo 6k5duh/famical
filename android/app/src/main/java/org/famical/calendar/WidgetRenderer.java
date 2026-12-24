@@ -32,11 +32,13 @@ final class WidgetRenderer {
         views.setTextViewTextSize(R.id.widget_title,TypedValue.COMPLEX_UNIT_SP,width>=400?26:21);
         views.setInt(R.id.widget_title,"setMaxLines",2);
         views.setTextColor(R.id.weekday_6, 0xff8ac4ff);
-        String shift=WidgetSummary.shift(today,team,enabled);
+        boolean teamCEnabled=ShiftTeamC.isEnabled(context);
+        boolean shiftEnabled=enabled && (!"C".equals(team) || teamCEnabled);
+        String shift=WidgetSummary.shift(today,team,shiftEnabled);
         boolean autoSwitch=p.getBoolean("widget_auto_switch",false);
         String leaveDays=p.getString("widget_leave_days","");
         boolean personalLeaveToday=WidgetEvents.hasPersonalLeave(leaveDays,today);
-        boolean workTime=!personalLeaveToday && WidgetSummary.isWorkTime(LocalDateTime.now(),team,enabled,
+        boolean workTime=!personalLeaveToday && WidgetSummary.isWorkTime(LocalDateTime.now(),team,shiftEnabled,
                 date -> !NativeCalendar.get(context).holiday(date).isEmpty() || WidgetEvents.hasPersonalLeave(leaveDays,date));
         boolean useSplitMode=autoSwitch || personalLeaveToday;
         boolean showWorkMode=autoSwitch && workTime;
@@ -59,7 +61,7 @@ final class WidgetRenderer {
                     .setData(android.net.Uri.parse("famical://calendar/"+date))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 views.setOnClickPendingIntent(CELLS[i],PendingIntent.getActivity(context,0,openDay,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
-                views.setInt(CELLS[i],"setBackgroundResource",background(date,team,enabled,selected, !NativeCalendar.get(context).holiday(date).isEmpty()));
+                views.setInt(CELLS[i],"setBackgroundResource",background(date,team,shiftEnabled,selected, !NativeCalendar.get(context).holiday(date).isEmpty()));
                 java.util.List<Integer> colors=monthColors.get(day);
                 views.setViewVisibility(MARKERS[i],colors.isEmpty()?View.INVISIBLE:View.VISIBLE);
                 for(int j=0;j<3;j++) {
@@ -94,6 +96,13 @@ final class WidgetRenderer {
     }
     private static int background(LocalDate date,String team,boolean enabled,boolean selected,boolean holiday) {
         if(date.getDayOfWeek().getValue()==7 || holiday) return selected?R.drawable.day_cell_weekend_today:R.drawable.day_cell_weekend;
+        if(enabled && "C".equals(team)) {
+            ShiftTeamC.Info info=ShiftTeamC.forDate(date);
+            if(info==null) return selected?R.drawable.day_cell_default_today:R.drawable.day_cell_default;
+            if(info.slot==2) return selected?R.drawable.day_cell_c2_today:R.drawable.day_cell_c2;
+            if(info.slot==3) return selected?R.drawable.day_cell_c3_today:R.drawable.day_cell_c3;
+            return selected?R.drawable.day_cell_day_today:R.drawable.day_cell_day;
+        }
         String shift=WidgetSummary.shift(date,team,enabled);
         if(shift.endsWith("야간"))return selected?R.drawable.day_cell_night_today:R.drawable.day_cell_night;
         if(!shift.isEmpty())return selected?R.drawable.day_cell_day_today:R.drawable.day_cell_day;

@@ -39,6 +39,7 @@ export interface SessionData {
 export interface AuthOptions {
   cookieSecure?: boolean;
   allowIframePreview?: boolean;
+  teamCEnabled?: boolean;
 }
 
 declare global {
@@ -144,6 +145,7 @@ function getClientIp(req: Request): string {
 
 export function createAuth(store: SqliteStore, options: AuthOptions = {}) {
   const allowIframePreview = Boolean(options.allowIframePreview);
+  const teamCEnabled = options.teamCEnabled !== false;
 
   function isSecureCookie(req: Request): boolean {
     if (typeof options.cookieSecure === 'boolean') return options.cookieSecure;
@@ -250,7 +252,11 @@ export function createAuth(store: SqliteStore, options: AuthOptions = {}) {
     if (!req.famicalSession.csrf) {
       setSessionField(req, 'csrf', crypto.randomBytes(32).toString('hex'));
     }
-    res.json({ user: req.currentUser, csrf: req.famicalSession.csrf });
+    res.json({
+      user: req.currentUser,
+      csrf: req.famicalSession.csrf,
+      team_c_enabled: teamCEnabled,
+    });
   });
 
   authRouter.post('/api/login', async (req, res, next) => {
@@ -334,7 +340,8 @@ export function createAuth(store: SqliteStore, options: AuthOptions = {}) {
       const data = req.body && typeof req.body === 'object' ? req.body : {};
       const team = data.shift_team;
       const enabled = data.shift_on;
-      if (!['A', 'B', 'none'].includes(team) || typeof enabled !== 'boolean') {
+      const allowedTeams = teamCEnabled ? ['A', 'B', 'C', 'none'] : ['A', 'B', 'none'];
+      if (!allowedTeams.includes(team) || typeof enabled !== 'boolean') {
         throw new HttpError(400);
       }
       const uid = req.currentUser!.id;

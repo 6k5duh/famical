@@ -1,22 +1,23 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const source=fs.readFileSync(__dirname+'/static/app.js','utf8')
-  .replace(/^import[^\n]+/, 'const layoutWeek=()=>[],lunarLabel=()=>"";')
+  .replace(/^(?:import[^\n]+\n)+/, 'const layoutWeek=()=>[],lunarLabel=()=>"",workProgress=()=>"";\n')
   .replace(/\nboot\(\);\n/, '\nawait boot();\n');
 
 async function setup(){
+  const {teamCShift, TEAM_C_STORAGE_KEY} = await import('./static/shift-team-c.mjs');
   const elements=new Map(),storage=new Map();let pending=null,fail=false;
   let account={id:1,name:'테스트',admin:0,shift_team:'B',shift_on:1};
   class Element {
-    constructor(){this.value='';this.checked=false;this.style={};this.classList={add(){}};this.children=[];}
-    append(...items){this.children.push(...items);}replaceChildren(){this.children=[];}
-    addEventListener(){}setAttribute(){}querySelectorAll(){return [];}showModal(){}close(){}
+    constructor(){this.value='';this.checked=false;this.style={};this.classList={add(){},toggle(){}};this.children=[];}
+    append(...items){this.children.push(...items);}prepend(...items){this.children.unshift(...items);}replaceChildren(){this.children=[];}
+    addEventListener(){}setAttribute(){}querySelector(){return null;}querySelectorAll(){return [];}showModal(){}close(){}
   }
   const document={getElementById(id){if(!elements.has(id))elements.set(id,new Element());return elements.get(id);},createElement(){return new Element();},addEventListener(){}};
   document.getElementById('eventForm').elements={day:new Element()};
   const fetch=async(path,opts)=>{
     let body,status=200;
     if(path==='/api/me'){
-      body={user:{...account},csrf:'test'};
+      body={user:{...account},csrf:'test',team_c_enabled:true};
       if(pending){const gate=pending;pending=null;await gate;}
     }else if(path==='/api/preferences'){
       assert.equal(opts.method,'PUT');assert.equal(opts.headers['X-CSRF-Token'],'test');
@@ -27,8 +28,8 @@ async function setup(){
     return {ok:status===200,status,json:async()=>body};
   };
   const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-  const f=await new AsyncFunction('document','fetch','localStorage','navigator','setInterval',source+'\nreturn {load,boot,shift};')(
-    document,fetch,{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{},()=>{});
+  const f=await new AsyncFunction('document','fetch','localStorage','navigator','setInterval','teamCShift','TEAM_C_STORAGE_KEY',source+'\nreturn {load,boot,shift,shiftDetail};')(
+    document,fetch,{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},{},()=>{},teamCShift,TEAM_C_STORAGE_KEY);
   return {f,e:id=>elements.get(id),storage,delayNextAccount(){let release;pending=new Promise(r=>release=r);return release;},failSave(){fail=true;}};
 }
 test('saved account setting overrides stale device preference and no-shift is always weekday day',async()=>{
@@ -44,4 +45,21 @@ test('refresh started before preference save cannot reset it to an old value',as
 });
 test('failed account save restores prior selection and reports the failure',async()=>{
   const {e,failSave}=await setup();failSave();e('team').value='none';await e('team').onchange();assert.equal(e('team').value,'B');assert.equal(e('message').textContent,'저장 실패');assert.equal(e('shiftOn').disabled,false);
+});
+test('temporary 2027 C-team rotates 3직->2직->1직 with companion B-team status and can be disabled',async()=>{
+  const {f,e}=await setup();
+  e('team').value='C';await e('team').onchange();
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,4)),{code:'c3',shortLabel:'3직',label:'3직(B야간)'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,9)),{code:'c3',shortLabel:'3직',label:'3직(B야간)'});
+  assert.equal(f.shiftDetail(new Date(2027,0,10)),null); // Sunday
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,11)),{code:'c2',shortLabel:'2직',label:'2직(B주간)'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,18)),{code:'c1',shortLabel:'1직',label:'1직(B야간)'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,25)),{code:'c3',shortLabel:'3직',label:'3직(B주간)'});
+  assert.equal(f.shiftDetail(new Date(2026,11,31)),null);
+  assert.equal(f.shiftDetail(new Date(2027,0,1)),null);
+  assert.equal(f.shiftDetail(new Date(2028,0,3)),null);
+  // Disabling C-team toggle switches active C selection back to B
+  e('teamCEnabled').checked=false;await e('teamCEnabled').onchange();
+  assert.equal(e('team').value,'B');
+  assert.equal(f.shift(new Date(2027,0,4)),'night');
 });
