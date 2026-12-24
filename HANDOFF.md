@@ -6,7 +6,7 @@
 
 | 대상 | 배포 상태 | 다운로드 및 설치 |
 | --- | --- | --- |
-| Windows x64 | 프로젝트 버전 2.2.2. 공휴일 9pt 표시 및 시간 지정 일정 30분 전 트레이 알림을 지원합니다. | [최신 Windows ZIP 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-windows-x64-latest.zip) · [실행 안내](windows/README.md) |
+| Windows x64 | 프로젝트 버전 2.2.3. 공휴일 9pt 표시, 시간 지정 일정 30분 전 트레이 알림, 상단 툴바 상태 표시를 지원합니다. | [최신 Windows ZIP 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-windows-x64-latest.zip) · [실행 안내](windows/README.md) |
 | Android | 2.7.2 (versionCode 27). 위젯 `'정성대'` 휴가일 개인+가족 자동 전환과 시간 지정 일정 30분 전 알림을 지원합니다. | [최신 APK 다운로드](https://github.com/6k5duh/famical/releases/latest/download/famical-android-latest.apk) · [설치 안내](android/README.md) |
 | Synology NAS 웹앱 | 배포 버전은 [VERSION](VERSION)에서 확인합니다. DSM 역프록시의 접속 IP로 로그인 실패를 제한합니다. Container Manager의 Compose 서비스 이름은 `calendar`입니다. | [처음 설치 및 기존 프로젝트 업데이트](setupmanual.md) |
 

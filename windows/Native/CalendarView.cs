@@ -14,7 +14,16 @@ namespace Famical.Windows
         private readonly Almanac almanac = new Almanac();
         private readonly Grid days = new Grid();
         private readonly TextBlock title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 17 };
-        private readonly TextBlock status = new TextBlock { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+        private readonly TextBlock status = new TextBlock
+        {
+            FontSize = 11,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(8, 0, 8, 0),
+            Visibility = Visibility.Hidden
+        };
         private DateTime month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         private string category = "work";
         private bool mine;
@@ -56,11 +65,12 @@ namespace Famical.Windows
                 }
             };
             navigation.Children.Add(categoryFilter);
+            SetDock(navigation, Dock.Left);
             bar.Children.Add(navigation);
+            // Fill the horizontal gap between navigation and actions so status updates never change layout height.
+            bar.Children.Add(status);
             SetDock(bar, Dock.Top);
             Children.Add(bar);
-            SetDock(status, Dock.Bottom);
-            Children.Add(status);
             var weekdays = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7 };
             foreach (string name in new[] { "일", "월", "화", "수", "목", "금", "토" })
                 weekdays.Children.Add(new TextBlock { Text = name, Foreground = name == "토" ? Brush("#8ac4ff") : name == "일" ? Brush("#ff737b") : Brushes.White, TextAlignment = TextAlignment.Center, Margin = new Thickness(2) });
@@ -119,11 +129,22 @@ namespace Famical.Windows
         private void Render()
         {
             var view = store.View();
-            status.Text = store.Status + (view.pending.Count > 0 ? $" · 미전송 {view.pending.Count}건" : "");
-            status.ToolTip = status.Text;
-            bool normalSync = store.Status == "동기화 완료" || store.Status == "동기화 중…" || store.Status == "기기에 저장됨";
-            status.Visibility = normalSync && view.pending.Count == 0
-                ? Visibility.Collapsed : Visibility.Visible;
+            bool idle = (store.Status == "동기화 완료" || store.Status == "기기에 저장됨") && view.pending.Count == 0;
+            bool inProgress = store.Status == "동기화 중…" || store.Status == "기기에 저장됨" || store.Status == "동기화 완료";
+            if (idle)
+            {
+                status.Text = "";
+                status.ToolTip = null;
+                status.Visibility = Visibility.Hidden;
+            }
+            else
+            {
+                string text = store.Status + (view.pending.Count > 0 ? $" · 미전송 {view.pending.Count}건" : "");
+                status.Text = text;
+                status.ToolTip = text;
+                status.Foreground = inProgress ? Brush("#a8ced6") : Brush("#ffb9bf");
+                status.Visibility = Visibility.Visible;
+            }
             title.Text = month.ToString("yyyy년 M월");
             days.Children.Clear();
             days.RowDefinitions.Clear();
