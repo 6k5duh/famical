@@ -183,7 +183,22 @@ function render() {
       if(info) {
         const tag=document.createElement('span');
         tag.className='shift';
-        tag.textContent=info.label;
+        if(info.aStatus && info.bStatus) {
+          tag.classList.add('shift-c');
+          const main=document.createElement('span');
+          main.className='shift-c-main';
+          main.textContent=info.shortLabel;
+          const teams=document.createElement('span');
+          teams.className='shift-c-teams';
+          const lineA=document.createElement('span');
+          lineA.textContent=info.aStatus;
+          const lineB=document.createElement('span');
+          lineB.textContent=info.bStatus;
+          teams.append(lineA, lineB);
+          tag.append(main, teams);
+        } else {
+          tag.textContent=info.label;
+        }
         heading.append(tag);
       }
       const detail=document.createElement('div');

@@ -75,6 +75,8 @@
 .desktop .shift, .desktop .lunar, .desktop small, .desktop .hint, .desktop #sync, .desktop #author {
   color: #c0d2df;
 }
+.desktop .date-heading .shift.shift-c { gap: 5px; }
+.desktop .shift-c-teams { font-size: 9.5px; }
 
 .desktop .event-bar {
   padding: 1px 4px;

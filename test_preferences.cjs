@@ -46,15 +46,16 @@ test('refresh started before preference save cannot reset it to an old value',as
 test('failed account save restores prior selection and reports the failure',async()=>{
   const {e,failSave}=await setup();failSave();e('team').value='none';await e('team').onchange();assert.equal(e('team').value,'B');assert.equal(e('message').textContent,'저장 실패');assert.equal(e('shiftOn').disabled,false);
 });
-test('temporary 2027 C-team rotates 3직->2직->1직 with companion B-team status and can be disabled',async()=>{
+test('temporary 2027 C-team rotates 3직->2직->1직 with companion A/B-team status and can be disabled',async()=>{
   const {f,e}=await setup();
   e('team').value='C';await e('team').onchange();
-  assert.deepEqual(f.shiftDetail(new Date(2027,0,4)),{code:'c3',shortLabel:'3직',label:'3직(B야간)'});
-  assert.deepEqual(f.shiftDetail(new Date(2027,0,9)),{code:'c3',shortLabel:'3직',label:'3직(B야간)'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,4)),{code:'c3',shortLabel:'3직',aStatus:'A조 주간',bStatus:'B조 야간',label:'3직 A조 주간 / B조 야간'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,9)),{code:'c3',shortLabel:'3직',aStatus:'A조 주간',bStatus:'B조 야간',label:'3직 A조 주간 / B조 야간'});
   assert.equal(f.shiftDetail(new Date(2027,0,10)),null); // Sunday
-  assert.deepEqual(f.shiftDetail(new Date(2027,0,11)),{code:'c2',shortLabel:'2직',label:'2직(B주간)'});
-  assert.deepEqual(f.shiftDetail(new Date(2027,0,18)),{code:'c1',shortLabel:'1직',label:'1직(B야간)'});
-  assert.deepEqual(f.shiftDetail(new Date(2027,0,25)),{code:'c3',shortLabel:'3직',label:'3직(B주간)'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,11)),{code:'c2',shortLabel:'2직',aStatus:'A조 야간',bStatus:'B조 주간',label:'2직 A조 야간 / B조 주간'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,16)),{code:'c2',shortLabel:'2직',aStatus:'A조 야간',bStatus:'B조 주간',label:'2직 A조 야간 / B조 주간'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,18)),{code:'c1',shortLabel:'1직',aStatus:'A조 주간',bStatus:'B조 야간',label:'1직 A조 주간 / B조 야간'});
+  assert.deepEqual(f.shiftDetail(new Date(2027,0,25)),{code:'c3',shortLabel:'3직',aStatus:'A조 야간',bStatus:'B조 주간',label:'3직 A조 야간 / B조 주간'});
   assert.equal(f.shiftDetail(new Date(2026,11,31)),null);
   assert.equal(f.shiftDetail(new Date(2027,0,1)),null);
   assert.equal(f.shiftDetail(new Date(2028,0,3)),null);

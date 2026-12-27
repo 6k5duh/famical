@@ -121,9 +121,10 @@ namespace Famical.Windows
             almanac.Holiday(date) != "" || date.DayOfWeek == DayOfWeek.Sunday
                 ? Brush("#ff737b") : date.DayOfWeek == DayOfWeek.Saturday ? Brush("#8ac4ff") : Brushes.White;
 
-        private string Shift(DateTime day, NativeUser user, out string backgroundHex)
+        private string Shift(DateTime day, NativeUser user, out string backgroundHex, out ShiftTeamC.Info teamCInfo)
         {
             backgroundHex = "#16344a";
+            teamCInfo = null;
             if (user == null || user.shift_on == 0 || day.DayOfWeek == DayOfWeek.Sunday)
                 return "";
             if (user.shift_team == "C")
@@ -133,6 +134,7 @@ namespace Famical.Windows
                 var info = ShiftTeamC.ForDate(day);
                 if (info == null)
                     return "";
+                teamCInfo = info;
                 backgroundHex = info.BackgroundHex;
                 return info.Label;
             }
@@ -199,7 +201,7 @@ namespace Famical.Windows
             {
                 var date = first.AddDays(i);
                 bool outside = date.Month != month.Month;
-                string shift = Shift(date, view.user, out string shiftBg), holiday = almanac.Holiday(date);
+                string shift = Shift(date, view.user, out string shiftBg, out ShiftTeamC.Info teamCInfo), holiday = almanac.Holiday(date);
                 var panel = new StackPanel { Margin = new Thickness(3) };
                 var border = new Border
                 {
@@ -231,9 +233,49 @@ namespace Famical.Windows
                 var matches = occurrences.Where(o => o.Item3 <= date && o.Item4 >= date &&
                     !(o.Item2.category == "work" && o.Item3 != o.Item4 && !Almanac.Weekday(date))).OrderBy(o => o.Item2.clock).ToList();
                 var head = new DockPanel();
-                var tag = new TextBlock { Text = shift, FontSize = 10 };
-                SetDock(tag, Dock.Right);
-                head.Children.Add(tag);
+                if (teamCInfo != null)
+                {
+                    var shiftBox = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        ToolTip = teamCInfo.Label
+                    };
+                    shiftBox.Children.Add(new TextBlock
+                    {
+                        Text = teamCInfo.ShortLabel,
+                        FontSize = 10,
+                        FontWeight = FontWeights.SemiBold,
+                        Margin = new Thickness(0, 0, 6, 0),
+                        VerticalAlignment = VerticalAlignment.Top
+                    });
+                    var abStack = new StackPanel { Orientation = Orientation.Vertical };
+                    abStack.Children.Add(new TextBlock
+                    {
+                        Text = teamCInfo.TeamALabel,
+                        FontSize = 9.5,
+                        LineHeight = 11,
+                        LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                        TextAlignment = TextAlignment.Right
+                    });
+                    abStack.Children.Add(new TextBlock
+                    {
+                        Text = teamCInfo.TeamBLabel,
+                        FontSize = 9.5,
+                        LineHeight = 11,
+                        LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                        TextAlignment = TextAlignment.Right
+                    });
+                    shiftBox.Children.Add(abStack);
+                    SetDock(shiftBox, Dock.Right);
+                    head.Children.Add(shiftBox);
+                }
+                else
+                {
+                    var tag = new TextBlock { Text = shift, FontSize = 10 };
+                    SetDock(tag, Dock.Right);
+                    head.Children.Add(tag);
+                }
                 var number = Button(date.Day.ToString(), () => { if (matches.Count > 0) Agenda(date, matches); else Edit(null, null, date); });
                 number.FontSize += 6;
                 number.Padding = new Thickness(0);

@@ -266,9 +266,7 @@ final class NativeMonthView extends View {
       boolean teamCActive = "C".equals(shiftTeam) && ShiftTeamC.isEnabled(getContext());
       ShiftTeamC.Info cInfo = shiftOn && teamCActive ? ShiftTeamC.forDate(day) : null;
       String shift =
-          "C".equals(shiftTeam)
-              ? (cInfo == null ? "" : cInfo.label)
-              : WidgetSummary.shift(day, shiftTeam, shiftOn);
+          "C".equals(shiftTeam) ? "" : WidgetSummary.shift(day, shiftTeam, shiftOn);
       if (shift.contains(" ")) shift = shift.substring(shift.indexOf(' ') + 1);
       boolean red = day.getDayOfWeek() == java.time.DayOfWeek.SUNDAY || !holiday.isEmpty();
       int cellColor =
@@ -309,10 +307,45 @@ final class NativeMonthView extends View {
           width - dp(8));
       paint.setTextSize(dp(14));
       float numberWidth = paint.measureText(dayNum);
+      boolean wide = width >= dp(116);
       float shiftBoxRight = left + width - dp(3);
       float shiftMaxWidth = Math.max(dp(18), width - numberWidth - dp(10));
       float shiftWidth = 0;
-      if (!shift.isEmpty()) {
+      if (cInfo != null) {
+        if (wide) {
+          float abSp = 7.5f;
+          float mainSp = 8f;
+          paint.setTextSize(dp(abSp));
+          float abWidth =
+              Math.max(paint.measureText(cInfo.teamALabel), paint.measureText(cInfo.teamBLabel));
+          paint.setTextSize(dp(mainSp));
+          float mainWidth = paint.measureText(cInfo.shortLabel);
+          float gap = dp(5);
+          float abMaxWidth = Math.min(abWidth + dp(2), shiftMaxWidth);
+          paint.setTextAlign(Paint.Align.RIGHT);
+          text(canvas, cInfo.teamALabel, shiftBoxRight, top + dp(11), abSp, colorSecondary, abMaxWidth);
+          text(canvas, cInfo.teamBLabel, shiftBoxRight, top + dp(20), abSp, colorSecondary, abMaxWidth);
+          float mainRight = shiftBoxRight - abMaxWidth - gap;
+          float mainMaxWidth = Math.max(0, shiftMaxWidth - abMaxWidth - gap);
+          if (mainMaxWidth > dp(6)) {
+            text(canvas, cInfo.shortLabel, mainRight, top + dp(11), mainSp, colorSecondary, mainMaxWidth);
+          }
+          paint.setTextAlign(Paint.Align.LEFT);
+          shiftWidth = Math.min(shiftMaxWidth, abMaxWidth + gap + mainWidth);
+        } else {
+          float mainSp = width < dp(56) ? 6.5f : 7f;
+          float abSp = width < dp(56) ? 6f : 6.5f;
+          float row1Y = top + dp(25);
+          float row2Y = top + dp(33);
+          float mainMaxWidth = Math.max(dp(10), width * 0.34f);
+          float abMaxWidth = Math.max(dp(16), width - mainMaxWidth - dp(8));
+          text(canvas, cInfo.shortLabel, left + dp(4), row1Y, mainSp, colorSecondary, mainMaxWidth);
+          paint.setTextAlign(Paint.Align.RIGHT);
+          text(canvas, cInfo.teamALabel, shiftBoxRight, row1Y, abSp, colorSecondary, abMaxWidth);
+          text(canvas, cInfo.teamBLabel, shiftBoxRight, row2Y, abSp, colorSecondary, abMaxWidth);
+          paint.setTextAlign(Paint.Align.LEFT);
+        }
+      } else if (!shift.isEmpty()) {
         float shiftSp = shift.length() > 3 && width < dp(68) ? 7f : 8f;
         paint.setTextSize(dp(shiftSp));
         shiftWidth = Math.min(shiftMaxWidth, paint.measureText(shift));
@@ -320,11 +353,12 @@ final class NativeMonthView extends View {
         text(canvas, shift, shiftBoxRight, top + dp(13), shiftSp, colorSecondary, shiftMaxWidth);
         paint.setTextAlign(Paint.Align.LEFT);
       }
-      boolean wide = width >= dp(116);
       String moon = calendar.lunar(day).replace("(음 ", "(");
-      float moonX = left + (wide ? dp(8) + numberWidth : dp(4));
-      float baseline = top + dp(wide ? 16 : 29);
-      float right = left + width - (wide && !shift.isEmpty() ? shiftWidth + dp(6) : dp(4));
+      boolean moonTopRow = wide || cInfo != null;
+      float moonX = left + (moonTopRow ? dp(8) + numberWidth : dp(4));
+      float baseline = top + dp(wide ? 16 : cInfo != null ? 15 : 29);
+      float right =
+          left + width - (wide && (cInfo != null || !shift.isEmpty()) ? shiftWidth + dp(6) : dp(4));
       text(canvas, moon, moonX, baseline, 8, colorMoon, Math.max(0, right - moonX));
       if (!holiday.isEmpty()) {
         float from = moonX + paint.measureText(moon) + (moon.isEmpty() ? 0 : dp(2));
@@ -335,7 +369,7 @@ final class NativeMonthView extends View {
           paint.setTextAlign(Paint.Align.LEFT);
         }
       }
-      float start = top + dp(wide ? 23 : 34);
+      float start = top + dp(wide ? (cInfo != null ? 24 : 23) : (cInfo != null ? 37 : 34));
       int capacity = Math.max(0, (int) ((top + height - start) / dp(20)) - 1);
       List<Entry> entries = items.get(i);
       for (int n = 0; n < Math.min(capacity, entries.size()); n++) {

@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
 /**
- * Isolated temporary 2027 C-team (1직/2직/3직 + companion B-team status) schedule.
+ * Isolated temporary 2027 C-team (1직/2직/3직 + companion A/B-team status) schedule.
  * Can be disabled from settings via {@link #PREF_ENABLED} or removed cleanly when
  * temporary operation ends.
  */
@@ -18,11 +18,17 @@ final class ShiftTeamC {
 
   static final class Info {
     final int slot;
+    final String shortLabel;
+    final String teamALabel;
+    final String teamBLabel;
     final String label;
 
-    Info(int slot, String label) {
+    Info(int slot, String shortLabel, String teamALabel, String teamBLabel) {
       this.slot = slot;
-      this.label = label;
+      this.shortLabel = shortLabel;
+      this.teamALabel = teamALabel;
+      this.teamBLabel = teamBLabel;
+      this.label = shortLabel + " " + teamALabel + " / " + teamBLabel;
     }
   }
 
@@ -53,8 +59,10 @@ final class ShiftTeamC {
     }
     long weeks = Math.floorDiv(ChronoUnit.DAYS.between(START, date), 7);
     int slot = SLOT_ORDER[Math.floorMod(weeks, 3)];
-    String bStatus = WidgetSummary.nightShift(date, "B") ? "B야간" : "B주간";
-    return new Info(slot, slot + "직(" + bStatus + ")");
+    boolean aNight = WidgetSummary.nightShift(date, "A");
+    String teamA = aNight ? "A조 야간" : "A조 주간";
+    String teamB = aNight ? "B조 주간" : "B조 야간";
+    return new Info(slot, slot + "직", teamA, teamB);
   }
 
   static String widgetHeader(LocalDate date) {

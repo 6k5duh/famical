@@ -1,12 +1,12 @@
 /**
- * Temporary 2027 C-team (1직/2직/3직 + companion B-team status) shift schedule.
+ * Temporary 2027 C-team (1직/2직/3직 + companion A/B-team status) shift schedule.
  * Isolated from core A/B shift logic so it can be toggled off or removed cleanly.
  *
  * Rotation (2027-01-04 ~ 2027-12-31, Sundays excluded):
- *   2027-01-04 ~ 2027-01-10 : 3직
- *   2027-01-11 ~ 2027-01-17 : 2직
- *   2027-01-18 ~ 2027-01-24 : 1직
- *   (repeats every 3 weeks; includes B-team day/night status, e.g. "3직(B야간)")
+ *   2027-01-04 ~ 2027-01-09 : 3직  (A조 주간 / B조 야간)
+ *   2027-01-11 ~ 2027-01-16 : 2직  (A조 야간 / B조 주간)
+ *   2027-01-18 ~ 2027-01-23 : 1직  (A조 주간 / B조 야간)
+ *   (repeats every 3 weeks; shows both A-team and B-team day/night status)
  */
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
@@ -31,11 +31,14 @@ export function teamCShift(date) {
 
   const abWeeks = Math.floor((utc - AB_REF_UTC) / WEEK_MS);
   const aNight = ((abWeeks % 2) + 2) % 2 === 0;
-  const bStatus = aNight ? 'B주간' : 'B야간';
+  const aStatus = aNight ? 'A조 야간' : 'A조 주간';
+  const bStatus = aNight ? 'B조 주간' : 'B조 야간';
 
   return {
     code: slot.code,
     shortLabel: slot.label,
-    label: `${slot.label}(${bStatus})`,
+    aStatus,
+    bStatus,
+    label: `${slot.label} ${aStatus} / ${bStatus}`,
   };
 }
