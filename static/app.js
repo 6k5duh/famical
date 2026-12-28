@@ -1,5 +1,5 @@
 import {layoutWeek, lunarLabel, workProgress} from './calendar-layout.mjs';
-import {teamCShift, TEAM_C_STORAGE_KEY} from './shift-team-c.mjs';
+import {teamCShift, isTeamC, fallbackTeamForDisabled, TEAM_C_CODES, TEAM_C_STORAGE_KEY} from './shift-team-c.mjs';
 const $ = id => document.getElementById(id);
 let csrf = '', me = null, events = [], lunar = {}, holidays = {}, cursor = new Date(), requestNo = 0, preferenceEpoch = 0, savingPreferences = false, lastRenderSignature = '';
 let serverTeamCEnabled = true, teamCEnabled = true;
@@ -12,14 +12,16 @@ function syncTeamCControls() {
   const wrap = $('teamCToggleWrap'), toggle = $('teamCEnabled'), select = $('team');
   if (wrap) wrap.hidden = !serverTeamCEnabled;
   if (toggle) toggle.checked = teamCEnabled;
-  const optionC = select?.querySelector?.('option[value="C"]');
-  if (optionC) { optionC.hidden = !teamCActive(); optionC.disabled = !teamCActive(); }
+  for (const code of TEAM_C_CODES) {
+    const opt = select?.querySelector?.(`option[value="${code}"]`);
+    if (opt) { opt.hidden = !teamCActive(); opt.disabled = !teamCActive(); }
+  }
 }
 // The account is authoritative; this mirror is read by the native widgets.
 function applyPreferences(u) {
-  const allowed = teamCActive() ? ['A','B','C','none'] : ['A','B','none'];
+  const allowed = teamCActive() ? ['A','B',...TEAM_C_CODES,'none'] : ['A','B','none'];
   const rawTeam = u.shift_team;
-  prefs={on:!!u.shift_on,team:allowed.includes(rawTeam)?rawTeam:(rawTeam==='C'?'B':'A')};
+  prefs={on:!!u.shift_on,team:allowed.includes(rawTeam)?rawTeam:(isTeamC(rawTeam)?fallbackTeamForDisabled(rawTeam):'A')};
   $('shiftOn').checked=prefs.on; $('team').value=prefs.team;
   syncTeamCControls();
   try { localStorage.setItem(key,JSON.stringify(prefs)); } catch {}
@@ -112,9 +114,9 @@ async function load() {
 }
 function shiftDetail(d) {
   if (!prefs.on || d.getDay()===0) return null;
-  if (prefs.team==='C') {
+  if (isTeamC(prefs.team)) {
     if (!teamCActive()) return null;
-    return teamCShift(d);
+    return teamCShift(d, prefs.team);
   }
   if (prefs.team==='none') return {code:'day', label:'주간'};
   const weeks=Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,10,16))/604800000);
@@ -145,8 +147,8 @@ function render() {
 
   $('monthTitle').textContent=`${y}년 ${m+1}월`;
   $('legend').hidden=!prefs.on;
-  if ($('legendAB')) $('legendAB').hidden = prefs.team === 'C' && cActive;
-  if ($('legendC')) $('legendC').hidden = !(prefs.team === 'C' && cActive);
+  if ($('legendAB')) $('legendAB').hidden = isTeamC(prefs.team) && cActive;
+  if ($('legendC')) $('legendC').hidden = !(isTeamC(prefs.team) && cActive);
   $('team').disabled=savingPreferences||!prefs.on;
   if ($('teamCEnabled')) $('teamCEnabled').disabled = savingPreferences;
   const visible = events.filter(event =>
@@ -465,8 +467,8 @@ if ($('teamCEnabled')) $('teamCEnabled').onchange = async () => {
   teamCEnabled = $('teamCEnabled').checked;
   try { localStorage.setItem(TEAM_C_STORAGE_KEY, String(teamCEnabled)); } catch {}
   syncTeamCControls();
-  if (!teamCEnabled && prefs.team === 'C') {
-    $('team').value = 'B';
+  if (!teamCEnabled && isTeamC(prefs.team)) {
+    $('team').value = fallbackTeamForDisabled(prefs.team);
     await $('team').onchange();
     return;
   }

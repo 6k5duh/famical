@@ -127,11 +127,11 @@ namespace Famical.Windows
             teamCInfo = null;
             if (user == null || user.shift_on == 0 || day.DayOfWeek == DayOfWeek.Sunday)
                 return "";
-            if (user.shift_team == "C")
+            if (ShiftTeamC.IsTeam(user.shift_team))
             {
                 if (!TeamCEnabled)
                     return "";
-                var info = ShiftTeamC.ForDate(day);
+                var info = ShiftTeamC.ForDate(day, user.shift_team);
                 if (info == null)
                     return "";
                 teamCInfo = info;
@@ -536,31 +536,42 @@ namespace Famical.Windows
             {
                 if (enableC)
                 {
-                    shiftCodes = new[] { "A", "B", "C", "none", "off" };
-                    shift.ItemsSource = new[] { "A조", "B조", "C조 (2027 한시)", "해당 없음 (주간)", "교대 표시 끄기" };
+                    shiftCodes = new[] { "A", "B", "C1", "C2", "C", "none", "off" };
+                    shift.ItemsSource = new[]
+                    {
+                        "A조",
+                        "B조",
+                        "3교대 A조 (1직 시작)",
+                        "3교대 B조 (2직 시작)",
+                        "3교대 C조 (3직 시작)",
+                        "해당 없음 (주간)",
+                        "교대 표시 끄기"
+                    };
                 }
                 else
                 {
                     shiftCodes = new[] { "A", "B", "none", "off" };
                     shift.ItemsSource = new[] { "A조", "B조", "해당 없음 (주간)", "교대 표시 끄기" };
-                    if (selectedCode == "C")
-                        selectedCode = "B";
+                    if (ShiftTeamC.IsTeam(selectedCode))
+                        selectedCode = ShiftTeamC.FallbackTeam(selectedCode);
                 }
                 int idx = Array.IndexOf(shiftCodes, selectedCode);
                 shift.SelectedIndex = idx >= 0 ? idx : 0;
             }
             string currentCode = view.user.shift_on == 0 ? "off"
                 : view.user.shift_team == "B" ? "B"
+                : view.user.shift_team == "C1" ? "C1"
+                : view.user.shift_team == "C2" ? "C2"
                 : view.user.shift_team == "C" ? "C"
                 : view.user.shift_team == "none" ? "none" : "A";
             PopulateShift(initialTeamC, currentCode);
             var teamCBox = new CheckBox
             {
-                Content = "C조(2027 한시) 사용",
+                Content = "3교대(2027 한시) 사용",
                 IsChecked = initialTeamC,
                 Foreground = Brushes.White,
                 Margin = new Thickness(0, 8, 0, 4),
-                ToolTip = "한시 운영 종료 시 체크를 해제하면 C조 선택과 표시를 끌 수 있습니다."
+                ToolTip = "한시 운영 종료 시 체크를 해제하면 3교대 선택과 표시를 끌 수 있습니다."
             };
             teamCBox.Checked += (_, __) => PopulateShift(true, shift.SelectedIndex >= 0 && shift.SelectedIndex < shiftCodes.Length ? shiftCodes[shift.SelectedIndex] : currentCode);
             teamCBox.Unchecked += (_, __) => PopulateShift(false, shift.SelectedIndex >= 0 && shift.SelectedIndex < shiftCodes.Length ? shiftCodes[shift.SelectedIndex] : currentCode);

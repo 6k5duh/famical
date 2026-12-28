@@ -340,7 +340,9 @@ export function createAuth(store: SqliteStore, options: AuthOptions = {}) {
       const data = req.body && typeof req.body === 'object' ? req.body : {};
       const team = data.shift_team;
       const enabled = data.shift_on;
-      const allowedTeams = teamCEnabled ? ['A', 'B', 'C', 'none'] : ['A', 'B', 'none'];
+      const allowedTeams = teamCEnabled
+        ? ['A', 'B', 'C1', 'C2', 'C', 'none']
+        : ['A', 'B', 'none'];
       if (!allowedTeams.includes(team) || typeof enabled !== 'boolean') {
         throw new HttpError(400);
       }

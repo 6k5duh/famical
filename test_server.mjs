@@ -562,7 +562,7 @@ test('server.ts shuts down gracefully with exit code 0 on SIGTERM', async () => 
   }
 });
 
-test('ENABLE_TEAM_C controls temporary C-team preference availability', async () => {
+test('ENABLE_TEAM_C controls temporary 3-shift team preference availability', async () => {
   const enabledSrv = await startTestServer({ env: { ENABLE_TEAM_C: 'true' } });
   const disabledSrv = await startTestServer({ env: { ENABLE_TEAM_C: 'false' } });
   try {
@@ -570,22 +570,26 @@ test('ENABLE_TEAM_C controls temporary C-team preference availability', async ()
     assert.equal((await c1.login('admin', 'admin-password-1234')).status, 200);
     const me1 = await c1.request('/api/me');
     assert.equal(me1.json.team_c_enabled, true);
-    const saveC = await c1.request('/api/preferences', {
-      method: 'PUT',
-      body: { shift_team: 'C', shift_on: true },
-    });
-    assert.equal(saveC.status, 200);
-    assert.equal(saveC.json.user.shift_team, 'C');
+    for (const code of ['C1', 'C2', 'C']) {
+      const save = await c1.request('/api/preferences', {
+        method: 'PUT',
+        body: { shift_team: code, shift_on: true },
+      });
+      assert.equal(save.status, 200);
+      assert.equal(save.json.user.shift_team, code);
+    }
 
     const c2 = new SessionClient(disabledSrv.baseUrl);
     assert.equal((await c2.login('admin', 'admin-password-1234')).status, 200);
     const me2 = await c2.request('/api/me');
     assert.equal(me2.json.team_c_enabled, false);
-    const rejectC = await c2.request('/api/preferences', {
-      method: 'PUT',
-      body: { shift_team: 'C', shift_on: true },
-    });
-    assert.equal(rejectC.status, 400);
+    for (const code of ['C1', 'C2', 'C']) {
+      const reject = await c2.request('/api/preferences', {
+        method: 'PUT',
+        body: { shift_team: code, shift_on: true },
+      });
+      assert.equal(reject.status, 400);
+    }
   } finally {
     await enabledSrv.close();
     await disabledSrv.close();

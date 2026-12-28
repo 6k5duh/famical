@@ -16,7 +16,7 @@ public class ShiftTeamCTest {
         assertEquals("A조 주간", w1Mon.teamALabel);
         assertEquals("B조 야간", w1Mon.teamBLabel);
         assertEquals("3직 A조 주간 / B조 야간", w1Mon.label);
-        assertEquals("C조 3직 A조 주간 / B조 야간", WidgetSummary.shift(LocalDate.of(2027, 1, 4), "C", true));
+        assertEquals("3교대 C조 3직 A조 주간 / B조 야간", WidgetSummary.shift(LocalDate.of(2027, 1, 4), "C", true));
 
         ShiftTeamC.Info w1Sat = ShiftTeamC.forDate(LocalDate.of(2027, 1, 9));
         assertNotNull(w1Sat);
@@ -54,6 +54,20 @@ public class ShiftTeamCTest {
         assertEquals("B조 주간", w4Mon.teamBLabel);
         assertEquals("3직 A조 야간 / B조 주간", w4Mon.label);
 
+        // C1 (3교대 A조 · 1직 시작): 1직 -> 3직 -> 2직 -> 1직
+        assertEquals("1직 A조 주간 / B조 야간", ShiftTeamC.forDate(LocalDate.of(2027, 1, 4), "C1").label);
+        assertEquals("3직 A조 야간 / B조 주간", ShiftTeamC.forDate(LocalDate.of(2027, 1, 11), "C1").label);
+        assertEquals("2직 A조 주간 / B조 야간", ShiftTeamC.forDate(LocalDate.of(2027, 1, 18), "C1").label);
+        assertEquals("1직 A조 야간 / B조 주간", ShiftTeamC.forDate(LocalDate.of(2027, 1, 25), "C1").label);
+        assertEquals("3교대 A조 1직 A조 주간 / B조 야간", WidgetSummary.shift(LocalDate.of(2027, 1, 4), "C1", true));
+
+        // C2 (3교대 B조 · 2직 시작): 2직 -> 1직 -> 3직 -> 2직
+        assertEquals("2직 A조 주간 / B조 야간", ShiftTeamC.forDate(LocalDate.of(2027, 1, 4), "C2").label);
+        assertEquals("1직 A조 야간 / B조 주간", ShiftTeamC.forDate(LocalDate.of(2027, 1, 11), "C2").label);
+        assertEquals("3직 A조 주간 / B조 야간", ShiftTeamC.forDate(LocalDate.of(2027, 1, 18), "C2").label);
+        assertEquals("2직 A조 야간 / B조 주간", ShiftTeamC.forDate(LocalDate.of(2027, 1, 25), "C2").label);
+        assertEquals("3교대 B조 2직 A조 주간 / B조 야간", WidgetSummary.shift(LocalDate.of(2027, 1, 4), "C2", true));
+
         // Outside 2027-01-04 .. 2027-12-31
         assertNull(ShiftTeamC.forDate(LocalDate.of(2026, 12, 31)));
         assertNull(ShiftTeamC.forDate(LocalDate.of(2027, 1, 1)));
@@ -61,5 +75,7 @@ public class ShiftTeamCTest {
         assertNotNull(ShiftTeamC.forDate(LocalDate.of(2027, 12, 31)));
         assertNull(ShiftTeamC.forDate(LocalDate.of(2028, 1, 3)));
         assertEquals("", WidgetSummary.shift(LocalDate.of(2028, 1, 3), "C", true));
+        assertEquals("", WidgetSummary.shift(LocalDate.of(2028, 1, 3), "C1", true));
+        assertEquals("", WidgetSummary.shift(LocalDate.of(2028, 1, 3), "C2", true));
     }
 }

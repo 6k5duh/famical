@@ -50,15 +50,29 @@ final class ShiftTeamC {
         .apply();
   }
 
+  static boolean isTeam(String team) {
+    return "C".equals(team) || "C1".equals(team) || "C2".equals(team);
+  }
+
+  static String fallbackTeam(String team) {
+    return "C1".equals(team) ? "A" : "B";
+  }
+
   static Info forDate(LocalDate date) {
+    return forDate(date, "C");
+  }
+
+  static Info forDate(LocalDate date, String team) {
     if (date == null
+        || !isTeam(team)
         || date.getDayOfWeek() == DayOfWeek.SUNDAY
         || date.isBefore(START)
         || date.isAfter(END)) {
       return null;
     }
     long weeks = Math.floorDiv(ChronoUnit.DAYS.between(START, date), 7);
-    int slot = SLOT_ORDER[Math.floorMod(weeks, 3)];
+    int startOffset = "C1".equals(team) ? 2 : "C2".equals(team) ? 1 : 0;
+    int slot = SLOT_ORDER[Math.floorMod(weeks + startOffset, 3)];
     boolean aNight = WidgetSummary.nightShift(date, "A");
     String teamA = aNight ? "A조 야간" : "A조 주간";
     String teamB = aNight ? "B조 주간" : "B조 야간";
@@ -66,7 +80,13 @@ final class ShiftTeamC {
   }
 
   static String widgetHeader(LocalDate date) {
-    Info info = forDate(date);
-    return info == null ? "" : "C조 " + info.label;
+    return widgetHeader(date, "C");
+  }
+
+  static String widgetHeader(LocalDate date, String team) {
+    Info info = forDate(date, team);
+    if (info == null) return "";
+    String prefix = "C1".equals(team) ? "3교대 A조 " : "C2".equals(team) ? "3교대 B조 " : "3교대 C조 ";
+    return prefix + info.label;
   }
 }

@@ -263,10 +263,10 @@ final class NativeMonthView extends View {
       String holiday = calendar.holiday(day);
       String shiftTeam = user.optString("shift_team", "A");
       boolean shiftOn = user.optInt("shift_on", 1) != 0;
-      boolean teamCActive = "C".equals(shiftTeam) && ShiftTeamC.isEnabled(getContext());
-      ShiftTeamC.Info cInfo = shiftOn && teamCActive ? ShiftTeamC.forDate(day) : null;
+      boolean teamCActive = ShiftTeamC.isTeam(shiftTeam) && ShiftTeamC.isEnabled(getContext());
+      ShiftTeamC.Info cInfo = shiftOn && teamCActive ? ShiftTeamC.forDate(day, shiftTeam) : null;
       String shift =
-          "C".equals(shiftTeam) ? "" : WidgetSummary.shift(day, shiftTeam, shiftOn);
+          ShiftTeamC.isTeam(shiftTeam) ? "" : WidgetSummary.shift(day, shiftTeam, shiftOn);
       if (shift.contains(" ")) shift = shift.substring(shift.indexOf(' ') + 1);
       boolean red = day.getDayOfWeek() == java.time.DayOfWeek.SUNDAY || !holiday.isEmpty();
       int cellColor =

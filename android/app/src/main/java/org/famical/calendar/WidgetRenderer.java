@@ -33,7 +33,7 @@ final class WidgetRenderer {
         views.setInt(R.id.widget_title,"setMaxLines",2);
         views.setTextColor(R.id.weekday_6, 0xff8ac4ff);
         boolean teamCEnabled=ShiftTeamC.isEnabled(context);
-        boolean shiftEnabled=enabled && (!"C".equals(team) || teamCEnabled);
+        boolean shiftEnabled=enabled && (!ShiftTeamC.isTeam(team) || teamCEnabled);
         String shift=WidgetSummary.shift(today,team,shiftEnabled);
         boolean autoSwitch=p.getBoolean("widget_auto_switch",false);
         String leaveDays=p.getString("widget_leave_days","");
@@ -96,8 +96,8 @@ final class WidgetRenderer {
     }
     private static int background(LocalDate date,String team,boolean enabled,boolean selected,boolean holiday) {
         if(date.getDayOfWeek().getValue()==7 || holiday) return selected?R.drawable.day_cell_weekend_today:R.drawable.day_cell_weekend;
-        if(enabled && "C".equals(team)) {
-            ShiftTeamC.Info info=ShiftTeamC.forDate(date);
+        if(enabled && ShiftTeamC.isTeam(team)) {
+            ShiftTeamC.Info info=ShiftTeamC.forDate(date, team);
             if(info==null) return selected?R.drawable.day_cell_default_today:R.drawable.day_cell_default;
             if(info.slot==2) return selected?R.drawable.day_cell_c2_today:R.drawable.day_cell_c2;
             if(info.slot==3) return selected?R.drawable.day_cell_c3_today:R.drawable.day_cell_c3;

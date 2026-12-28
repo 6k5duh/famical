@@ -28,19 +28,27 @@ namespace Famical.Windows
             }
         }
 
-        // 2027-01-04 (Mon) ~ 2027-12-31 (Fri): 3직 -> 2직 -> 1직 weekly rotation
+        // 2027-01-04 (Mon) ~ 2027-12-31 (Fri):
+        // Week 0: C1=1직, C2=2직, C=3직; rotates 3직 -> 2직 -> 1직 weekly
         private static readonly DateTime Start = new DateTime(2027, 1, 4);
         private static readonly DateTime End = new DateTime(2027, 12, 31);
         private static readonly DateTime AbAnchor = new DateTime(2026, 11, 16);
 
-        internal static Info ForDate(DateTime day)
+        internal static bool IsTeam(string team) =>
+            team == "C" || team == "C1" || team == "C2";
+
+        internal static string FallbackTeam(string team) =>
+            team == "C1" ? "A" : "B";
+
+        internal static Info ForDate(DateTime day, string team = "C")
         {
             var date = day.Date;
-            if (date < Start || date > End || date.DayOfWeek == DayOfWeek.Sunday)
+            if (!IsTeam(team) || date < Start || date > End || date.DayOfWeek == DayOfWeek.Sunday)
                 return null;
 
             int cWeeks = (int)((date - Start).TotalDays / 7);
-            int mod = ((cWeeks % 3) + 3) % 3;
+            int startOffset = team == "C1" ? 2 : team == "C2" ? 1 : 0;
+            int mod = (((cWeeks + startOffset) % 3) + 3) % 3;
 
             long abWeeks = (long)Math.Floor((date - AbAnchor).TotalDays / 7);
             bool aNight = ((abWeeks % 2) + 2) % 2 == 0;

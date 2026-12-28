@@ -923,22 +923,40 @@ public class MainActivity extends Activity {
       boolean teamCEnabled = ShiftTeamC.isEnabled(this);
       String[] teamLabels =
           teamCEnabled
-              ? new String[] {"A조", "B조", "C조 (2027 한시)", "해당 없음 (주간)", "교대 표시 끄기"}
+              ? new String[] {
+                "A조",
+                "B조",
+                "3교대 A조 (1직 시작)",
+                "3교대 B조 (2직 시작)",
+                "3교대 C조 (3직 시작)",
+                "해당 없음 (주간)",
+                "교대 표시 끄기"
+              }
               : new String[] {"A조", "B조", "해당 없음 (주간)", "교대 표시 끄기"};
       String[] teamValues =
           teamCEnabled
-              ? new String[] {"A", "B", "C", "none", "none"}
+              ? new String[] {"A", "B", "C1", "C2", "C", "none", "none"}
               : new String[] {"A", "B", "none", "none"};
       int offIdx = teamLabels.length - 1;
       String currentTeam = user.optString("shift_team", "A");
-      int teamIdx =
-          user.optInt("shift_on") == 0
-              ? offIdx
-              : currentTeam.equals("B")
-                  ? 1
-                  : (teamCEnabled && currentTeam.equals("C"))
-                      ? 2
-                      : currentTeam.equals("none") ? offIdx - 1 : 0;
+      int teamIdx;
+      if (user.optInt("shift_on") == 0) {
+        teamIdx = offIdx;
+      } else if (currentTeam.equals("B")) {
+        teamIdx = 1;
+      } else if (teamCEnabled && currentTeam.equals("C1")) {
+        teamIdx = 2;
+      } else if (teamCEnabled && currentTeam.equals("C2")) {
+        teamIdx = 3;
+      } else if (teamCEnabled && currentTeam.equals("C")) {
+        teamIdx = 4;
+      } else if (currentTeam.equals("none")) {
+        teamIdx = offIdx - 1;
+      } else if (!teamCEnabled && ShiftTeamC.isTeam(currentTeam)) {
+        teamIdx = "A".equals(ShiftTeamC.fallbackTeam(currentTeam)) ? 0 : 1;
+      } else {
+        teamIdx = 0;
+      }
       Spinner shift = choice(panel, "교대조", teamLabels, teamIdx);
       panel.addView(
           action(
@@ -955,14 +973,16 @@ public class MainActivity extends Activity {
                 }
               }));
       CheckBox teamCToggle = new CheckBox(this);
-      teamCToggle.setText("C조(2027 한시) 사용");
+      teamCToggle.setText("3교대(2027 한시) 사용");
       teamCToggle.setChecked(teamCEnabled);
       teamCToggle.setOnCheckedChangeListener(
           (b, on) -> {
             ShiftTeamC.setEnabled(this, on);
-            if (!on && "C".equals(user.optString("shift_team"))) {
+            String existingTeam = user.optString("shift_team", "A");
+            if (!on && ShiftTeamC.isTeam(existingTeam)) {
               try {
-                store.preference("B", user.optInt("shift_on", 1) != 0);
+                store.preference(
+                    ShiftTeamC.fallbackTeam(existingTeam), user.optInt("shift_on", 1) != 0);
                 store.sync();
               } catch (Exception ignored) {
               }
