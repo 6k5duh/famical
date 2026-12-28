@@ -1,4 +1,22 @@
 plugins { id 'com.android.application' }
+
+def envOr = { String primary, String fallback = null ->
+    def value = providers.environmentVariable(primary).getOrNull()
+    if (value != null && !value.trim().isEmpty()) return value
+    if (fallback != null) {
+        def alt = providers.environmentVariable(fallback).getOrNull()
+        if (alt != null && !alt.trim().isEmpty()) return alt
+    }
+    return null
+}
+
+def releaseStorePath = envOr('ANDROID_KEYSTORE_PATH', 'FAMICAL_KEYSTORE_PATH')
+def releaseStorePassword = envOr('ANDROID_KEYSTORE_PASSWORD', 'FAMICAL_KEYSTORE_PASSWORD')
+def releaseKeyAlias = envOr('ANDROID_KEY_ALIAS', 'FAMICAL_KEY_ALIAS') ?: 'famical-release'
+def releaseKeyPassword = envOr('ANDROID_KEY_PASSWORD', 'FAMICAL_KEY_PASSWORD') ?: releaseStorePassword
+def requireReleaseSigning = (envOr('ANDROID_REQUIRE_RELEASE_SIGNING') ?: '').equalsIgnoreCase('true')
+def hasReleaseSigning = releaseStorePath != null && releaseStorePassword != null && file(releaseStorePath).isFile()
+
 android {
     namespace 'org.famical.calendar'
     compileSdk 35
@@ -15,15 +33,41 @@ android {
     }
     sourceSets { main { assets.srcDirs = ['../../native/assets'] } }
     testOptions { unitTests.includeAndroidResources = true }
+    signingConfigs {
+        release {
+            if (releaseStorePath != null) {
+                storeFile file(releaseStorePath)
+            }
+            storePassword releaseStorePassword
+            keyAlias releaseKeyAlias
+            keyPassword releaseKeyPassword
+        }
+    }
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
         }
     }
 }
+
+def checkReleaseSigning = tasks.register('checkReleaseSigning') {
+    doLast {
+        boolean partialConfig = (releaseStorePath != null) != (releaseStorePassword != null)
+        if (requireReleaseSigning || partialConfig) {
+            if (!hasReleaseSigning) {
+                throw new GradleException(
+                    'Release signing is required or partially configured, but keystore file or password is missing. ' +
+                    'Set ANDROID_KEYSTORE_PATH and ANDROID_KEYSTORE_PASSWORD (and optional ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD). See android/SIGNING.md.'
+                )
+            }
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkReleaseSigning }
+
 dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
